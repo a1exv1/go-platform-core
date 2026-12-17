@@ -20,13 +20,38 @@ stages:
 variables:
   GOTOOLCHAIN: local
   GOPATH: $CI_PROJECT_DIR/.go
+  # Кеш сборки: пакеты, тестовые бинарники и утилиты go tool (с Go 1.24).
+  # Go сам удаляет записи, не использованные 5 дней.
+  GOCACHE: $CI_PROJECT_DIR/.go-build
+  GOLANGCI_LINT_CACHE: $CI_PROJECT_DIR/.golangci-cache
   TOOL: go tool -modfile=tools/go.mod
+
+# Задачи независимы: needs: [] запускает их сразу, не дожидаясь предыдущих стадий.
+# Стадии остаются для группировки в интерфейсе.
+# Модули: один кеш на весь пайплайн, ключ — содержимое go.sum. Формат
+# .go/pkg/mod не зависит от версии Go. Остальные задачи кеш только читают
+# (policy: pull): выгрузка кеша модулей стоила 13–15s в каждой задаче.
+.mod-cache: &mod-cache
+  key:
+    prefix: mod
+    files:
+      - go.sum
+      - tools/go.sum
+  paths:
+    - .go/pkg/mod/
+  policy: pull
+
+# Кеш сборки — свой у каждой задачи: -race, версия Go и линтер дают разные артефакты.
+.build-cache: &build-cache
+  key: build-$CI_JOB_NAME_SLUG
+  paths:
+    - .go-build/
+    - .golangci-cache/
 
 default:
   cache:
-    key: go-$CI_JOB_IMAGE
-    paths:
-      - .go/pkg/mod/
+    - *mod-cache
+    - *build-cache
 
 # Пайплайн по расписанию (ежедневный govulncheck) запускает только vuln.
 .not-scheduled:
@@ -57,12 +82,22 @@ tidy:
   stage: check
   extends: .not-scheduled
   image: golang:1.27.5
+  # Единственная задача, которая выгружает кеш модулей: tidy скачивает все
+  # модули обоих go.mod, включая тестовые зависимости и утилиты.
+  cache:
+    - <<: *mod-cache
+      policy: pull-push
+    - *build-cache
+  # Команды задачи tidy-check из Taskfile.yml. task не вызывается: его сборка
+  # в CI занимала ~110s из ~115s задачи.
   script:
-    - $TOOL task tidy-check
+    - go mod tidy -diff
+    - go -C tools mod tidy -diff
 
 test:
   stage: test
   extends: .not-scheduled
+  needs: []
   image: golang:$GO
   parallel:
     matrix:
@@ -86,6 +121,7 @@ test:
 
 integration:
   stage: integration
+  needs: []
   image: golang:1.27.5
   # Задача появляется в пайплайне, только если в репозитории есть интеграционные тесты
   # (файлы *_integration_test.go с //go:build integration). В core их нет — задачи нет.
@@ -104,14 +140,17 @@ integration:
 
 vuln:
   stage: vuln
+  needs: []
   # Последний патч Go: уязвимости стандартной библиотеки govulncheck сверяет с версией тулчейна.
   image: golang:1.27.5
   # Явные rules: задача без rules не попадает в пайплайн MR.
   rules:
     - when: on_success
   script:
+    # Команды задачи vuln из Taskfile.yml (task не вызывается, см. tidy).
     # Текстовый режим: код 3 при находке. С -format json/sarif govulncheck всегда возвращает 0.
-    - $TOOL task vuln
+    - $TOOL govulncheck ./...
+    - go -C tools tool govulncheck tool
 
 release:
   stage: release

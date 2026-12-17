@@ -1,0 +1,3 @@
+platform_pg_pool_acquire_duration_seconds histogram
+platform_test_active gauge
+platform_test_requests_total counter

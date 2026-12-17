@@ -1,0 +1,7 @@
+.scratch/
+.superpowers/
+.bin/
+coverage.out
+go.work
+go.work.sum
+CLAUDE.local.md

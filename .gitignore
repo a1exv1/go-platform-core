@@ -1,6 +1,9 @@
 .scratch/
 .superpowers/
 .bin/
+.go/
+.go-build/
+.golangci-cache/
 coverage.out
 go.work
 go.work.sum

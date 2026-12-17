@@ -45,7 +45,10 @@ func CloseFunc(fn func() error) Component {
 		panic("lifecycle: CloseFunc with nil fn")
 	}
 	return Func(nil, func(ctx context.Context) error {
-		return callWithContext(ctx, func(context.Context) error { return fn() })
+		return callWithContext(ctx, func(context.Context) (err error) {
+			defer catchPanic(&err) // горутина callWithContext: паника убила бы процесс
+			return fn()
+		})
 	})
 }
 

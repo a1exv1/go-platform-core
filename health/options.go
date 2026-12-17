@@ -1,6 +1,7 @@
 package health
 
 import (
+	"fmt"
 	"log/slog"
 	"time"
 )
@@ -14,7 +15,11 @@ type Option func(*Health)
 
 // WithLogger задаёт логгер смены состояния проверок. По умолчанию slog.Default().
 func WithLogger(l *slog.Logger) Option {
-	return func(h *Health) { h.log = l }
+	return func(h *Health) {
+		if l != nil { // nil — значение по умолчанию
+			h.log = l
+		}
+	}
 }
 
 // CheckOption настраивает проверку.
@@ -22,7 +27,11 @@ type CheckOption func(*entry)
 
 // WithTimeout задаёт таймаут проверки. По умолчанию 800ms. timeoutSeconds
 // пробы в манифесте должен быть больше самого длинного таймаута её проверок.
+// Неположительный таймаут — паника: проверка с ним всегда падала бы.
 func WithTimeout(d time.Duration) CheckOption {
+	if d <= 0 {
+		panic(fmt.Sprintf("health: WithTimeout(%v): timeout must be positive", d))
+	}
 	return func(e *entry) { e.timeout = d }
 }
 

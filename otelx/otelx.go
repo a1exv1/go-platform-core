@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
+	"sync"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
@@ -27,18 +27,14 @@ type Telemetry struct {
 	tracer  trace.TracerProvider
 	meter   metric.MeterProvider
 	metrics http.Handler
-}
-
-var protocolEnvs = []string{
-	"OTEL_EXPORTER_OTLP_PROTOCOL",
-	"OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
-	"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL",
+	errs    *errorLogger
 }
 
 // Setup создаёт провайдеры по cfg и регистрирует их глобально вместе с
 // propagator (W3C tracecontext + baggage) и обработчиком ошибок OTel, который
-// пишет ошибки экспорта в slog на уровне Warn: одинаковая ошибка не чаще раза
-// в минуту, с числом пропущенных повторов. Если Setup вернул ошибку,
+// пишет ошибки экспорта в slog на уровне Warn: одинаковая ошибка — один раз
+// в минуту, число её повторов — итоговой строкой по окончании минуты или при
+// Shutdown. Если Setup вернул ошибку,
 // глобальное состояние не изменено, а созданное закрыто.
 //
 // Сбрасывайте телеметрию через [Telemetry.Shutdown] в defer в main.
@@ -47,13 +43,9 @@ func Setup(ctx context.Context, cfg Config, info buildinfo.Info, opts ...Option)
 	for _, opt := range opts {
 		opt(&o)
 	}
+	o.errLog = newErrorLogger(context.WithoutCancel(ctx), o.log)
 	if err := cfg.Validate(); err != nil {
 		return nil, err
-	}
-	for _, env := range protocolEnvs {
-		if os.Getenv(env) == "grpc" {
-			return nil, fmt.Errorf("%w (%s=grpc)", ErrGRPCProtocol, env)
-		}
 	}
 
 	if cfg.Disabled {
@@ -61,8 +53,9 @@ func Setup(ctx context.Context, cfg Config, info buildinfo.Info, opts ...Option)
 			tracer:  tracenoop.NewTracerProvider(),
 			meter:   metricnoop.NewMeterProvider(),
 			metrics: http.NotFoundHandler(),
+			errs:    o.errLog,
 		}
-		t.setGlobal(ctx, o.log)
+		t.setGlobal()
 		return t, nil
 	}
 
@@ -79,17 +72,17 @@ func Setup(ctx context.Context, cfg Config, info buildinfo.Info, opts ...Option)
 		return nil, errors.Join(err, tp.Shutdown(ctx))
 	}
 
-	t := &Telemetry{tp: tp, mp: mp, tracer: tp, meter: metricnoop.NewMeterProvider(), metrics: handler}
+	t := &Telemetry{tp: tp, mp: mp, tracer: tp, meter: metricnoop.NewMeterProvider(), metrics: handler, errs: o.errLog}
 	if mp != nil {
 		t.meter = mp
 	}
-	t.setGlobal(ctx, o.log)
+	t.setGlobal()
 	return t, nil
 }
 
 // setGlobal регистрирует провайдеры, propagator и обработчик ошибок OTel.
-func (t *Telemetry) setGlobal(ctx context.Context, log *slog.Logger) {
-	otel.SetErrorHandler(newErrorLogger(context.WithoutCancel(ctx), log))
+func (t *Telemetry) setGlobal() {
+	otel.SetErrorHandler(t.errs)
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{}, propagation.Baggage{}))
 	otel.SetTracerProvider(t.tracer)
@@ -97,16 +90,24 @@ func (t *Telemetry) setGlobal(ctx context.Context, log *slog.Logger) {
 }
 
 // Shutdown сбрасывает накопленные данные и останавливает провайдеры.
+// Трейсы и метрики закрываются параллельно: недоступный коллектор трейсов
+// не съедает бюджет, нужный для последней отправки метрик.
 func (t *Telemetry) Shutdown(ctx context.Context) error {
-	var errs []error
 	// Shutdown провайдеров сам отправляет накопленное: ForceFlush не нужен.
+	var traceErr, metricErr error
+	var wg sync.WaitGroup
 	if t.tp != nil {
-		errs = append(errs, t.tp.Shutdown(ctx))
+		wg.Go(func() { traceErr = t.tp.Shutdown(ctx) })
 	}
 	if t.mp != nil {
-		errs = append(errs, t.mp.Shutdown(ctx))
+		wg.Go(func() { metricErr = t.mp.Shutdown(ctx) })
 	}
-	if err := errors.Join(errs...); err != nil {
+	wg.Wait()
+	// Итоговые строки об ошибках, в том числе возникших при последней отправке.
+	if t.errs != nil {
+		t.errs.flush()
+	}
+	if err := errors.Join(traceErr, metricErr); err != nil {
 		return fmt.Errorf("otelx: shutdown: %w", err)
 	}
 	return nil

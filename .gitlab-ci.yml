@@ -136,7 +136,9 @@ integration:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
   script:
-    - $TOOL task test-integration
+    # Команда задачи test-integration из Taskfile.yml: task не вызывается, его сборка
+    # заняла бы ~110s (см. tidy). Шаблон для pg и других библиотек с интеграционными тестами.
+    - $TOOL gotestsum --format pkgname -- -race -count=1 -tags integration ./...
 
 vuln:
   stage: vuln
@@ -155,7 +157,13 @@ vuln:
 release:
   stage: release
   image: alpine:3
+  cache: [] # кеши Go здесь не нужны
+  variables:
+    GIT_DEPTH: 0 # полная история: проверка, что тег стоит на коммите из main
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
   script:
+    - apk add --no-cache git
+    - git fetch --quiet origin "$CI_DEFAULT_BRANCH"
+    - git merge-base --is-ancestor "$CI_COMMIT_SHA" "origin/$CI_DEFAULT_BRANCH" || (echo "Тег $CI_COMMIT_TAG стоит не на коммите из $CI_DEFAULT_BRANCH" && exit 1)
     - grep -q "^## \[${CI_COMMIT_TAG#v}\]" CHANGELOG.md || (echo "В CHANGELOG.md нет раздела ${CI_COMMIT_TAG#v}" && exit 1)

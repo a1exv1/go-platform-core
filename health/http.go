@@ -57,7 +57,9 @@ func verbose(probe string, rep Report) string {
 		if res.Err == nil {
 			fmt.Fprintf(&b, "[+]%s ok%s\n", name, opt)
 		} else {
-			fmt.Fprintf(&b, "[-]%s failed%s: %v\n", name, opt, res.Err)
+			// Многострочная ошибка (errors.Join) не должна ломать построчный формат.
+			msg := strings.ReplaceAll(res.Err.Error(), "\n", "; ")
+			fmt.Fprintf(&b, "[-]%s failed%s: %s\n", name, opt, msg)
 		}
 	}
 	if rep.OK {

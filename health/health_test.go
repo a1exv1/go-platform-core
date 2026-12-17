@@ -282,8 +282,8 @@ func TestStuckCheckSingleFlight(t *testing.T) {
 		h.Ready(t.Context())
 		start := time.Now()
 		r := h.Ready(t.Context())
-		if d := time.Since(start); d != time.Second {
-			t.Errorf("second probe waited %v, want its own timeout 1s", d)
+		if d := time.Since(start); d != 0 {
+			t.Errorf("second probe waited %v, want immediate result of the timed-out run", d)
 		}
 		if n := calls.Load(); n != 1 {
 			t.Errorf("check started %d times while previous run still in progress, want 1", n)
@@ -301,7 +301,7 @@ func TestConcurrentProbesShareRun(t *testing.T) {
 		h := health.New()
 		h.AddReadiness(health.CheckFunc("db", func(context.Context) error {
 			calls.Add(1)
-			time.Sleep(100 * time.Millisecond) // медленная, но здоровая
+			<-time.After(100 * time.Millisecond) // медленная, но здоровая
 			return nil
 		}))
 		h.MarkStarted()
@@ -337,7 +337,7 @@ func TestSharedRunSurvivesCallerCancel(t *testing.T) {
 		h.MarkStarted()
 		first, cancel := context.WithCancel(t.Context())
 		go h.Ready(first) // запускает проверку и уходит: клиент отключился
-		time.Sleep(10 * time.Millisecond)
+		<-time.After(10 * time.Millisecond)
 		cancel()
 		if r := h.Ready(t.Context()); !r.OK {
 			t.Errorf("second probe = %+v: shared run cancelled by first caller", r.Checks)

@@ -124,6 +124,7 @@
   - DI-контейнеры (wire, fx, dig, do);
   - viper;
   - `google.golang.org/grpc` в библиотеках, в том числе транзитивно: gRPC обслуживает connect-go, OTLP работает по HTTP. Отсюда же запрет `go.opentelemetry.io/contrib/exporters/autoexport` и gRPC-экспортёров OTLP (`otlptracegrpc`, `otlpmetricgrpc`, `otlploggrpc`);
+    - **Временное исключение** ([ADR 0002 в core](https://gitlab.com/platform-go/core/-/blob/main/docs/adr/0002-grpc-via-otlptracehttp.md), принято 2026-12-16): gRPC разрешён только транзитивно и только через `otlptracehttp` в `core/otelx`. Его v1 API раскрывает типы `proto/otlp` с gRPC-стабами, а избавиться от них можно только в новой мажорной версии экспортёра. Остальные пакеты и библиотеки от gRPC свободны, это проверяют depguard и архитектурный тест. Пересматривается при выходе `otlptracehttp` v2 (или аналога на `proto/slim`).
   - логгеры, кроме `slog`.
 
 ## Тесты

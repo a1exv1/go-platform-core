@@ -80,7 +80,7 @@ func TestFailureDuringStop(t *testing.T) {
 	}
 }
 
-func TestStopWindowWhenBudgetNearlyExhausted(t *testing.T) {
+func TestStopWindowFloorWhenBudgetNearlyExhausted(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		j := &journal{}
@@ -95,8 +95,10 @@ func TestStopWindowWhenBudgetNearlyExhausted(t *testing.T) {
 		app.Add("x", x)
 		app.Add("y", y)
 		_ = app.Run(ctx)
-		if got := x.deadline(); got != 200*time.Millisecond {
-			t.Errorf("x stop window = %v, want remaining 200ms (1s only when budget exhausted)", got)
+		// Остаток 200ms меньше минимального окна: компонент получает 1s, как и
+		// компоненты после исчерпания бюджета (без скачка 200ms → 1s).
+		if got := x.deadline(); got != time.Second {
+			t.Errorf("x stop window = %v, want minimum window 1s", got)
 		}
 	})
 }

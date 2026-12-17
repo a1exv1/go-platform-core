@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -56,16 +57,32 @@ func TestPrometheusNameTranslationGolden(t *testing.T) {
 	h, _ := m.Float64Histogram("platform.pg.pool.acquire.duration", metric.WithUnit("s"))
 	h.Record(ctx, 0.01)
 	c, _ := m.Int64Counter("platform.test.requests", metric.WithUnit("{request}"))
-	c.Add(ctx, 1)
+	c.Add(ctx, 1, metric.WithAttributes(attribute.String("http.request.method", "GET")))
 	u, _ := m.Int64UpDownCounter("platform.test.active", metric.WithUnit("1"))
 	u.Add(ctx, 1)
 
-	re := regexp.MustCompile(`(?m)^# TYPE (platform_\S+) (\S+)$`)
+	// Дашборды зависят и от имён метрик, и от имён меток: фиксируем тип каждой
+	// метрики и набор меток каждой серии (без значений, они меняются).
+	body := scrape(t, tel)
+	typeRe := regexp.MustCompile(`(?m)^# TYPE ((?:platform_|target_info)\S*) (\S+)$`)
+	// Метки target_info зависят от окружения (хост, процесс,
+	// OTEL_RESOURCE_ATTRIBUTES): в golden только тип, обязательные — ниже.
+	seriesRe := regexp.MustCompile(`(?m)^(platform_\S*?)\{(.*)\} `)
+	labelRe := regexp.MustCompile(`(\w+)="`)
 	var lines []string
-	for _, mm := range re.FindAllStringSubmatch(scrape(t, tel), -1) {
-		lines = append(lines, mm[1]+" "+mm[2])
+	for _, mm := range typeRe.FindAllStringSubmatch(body, -1) {
+		lines = append(lines, "# TYPE "+mm[1]+" "+mm[2])
+	}
+	for _, mm := range seriesRe.FindAllStringSubmatch(body, -1) {
+		var keys []string
+		for _, l := range labelRe.FindAllStringSubmatch(mm[2], -1) {
+			keys = append(keys, l[1])
+		}
+		slices.Sort(keys)
+		lines = append(lines, mm[1]+" "+strings.Join(keys, ","))
 	}
 	slices.Sort(lines)
+	lines = slices.Compact(lines)
 	got := strings.Join(lines, "\n") + "\n"
 
 	const golden = "testdata/prometheus-names.golden"
@@ -81,7 +98,13 @@ func TestPrometheusNameTranslationGolden(t *testing.T) {
 	if got != string(want) {
 		t.Errorf("Prometheus names changed (dashboards will break):\n got:\n%s\nwant:\n%s", got, want)
 	}
-	if !strings.Contains(got, "platform_pg_pool_acquire_duration_seconds histogram") {
+	info := regexp.MustCompile(`(?m)^target_info\{.*\}`).FindString(body)
+	for _, l := range []string{"service_name=", "service_version=", "deployment_environment_name="} {
+		if !strings.Contains(info, l) {
+			t.Errorf("target_info lacks %s: %s", l, info)
+		}
+	}
+	if !strings.Contains(got, "# TYPE platform_pg_pool_acquire_duration_seconds histogram") {
 		t.Error("spec example name missing")
 	}
 }

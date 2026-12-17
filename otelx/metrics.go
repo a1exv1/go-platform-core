@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -48,7 +49,7 @@ func newMeterProvider(ctx context.Context, cfg Config, res *resource.Resource, o
 			return nil, nil, fmt.Errorf("otelx: prometheus exporter: %w", err)
 		}
 		reader = exp
-		handler = promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+		handler = newPrometheusHandler(reg, o.errLog)
 	case exporterOTLP:
 		exp := o.metricExporter
 		if exp == nil {
@@ -65,4 +66,24 @@ func newMeterProvider(ctx context.Context, cfg Config, res *resource.Resource, o
 		return nil, nil, errors.Join(fmt.Errorf("otelx: runtime metrics: %w", err), mp.Shutdown(ctx))
 	}
 	return mp, handler, nil
+}
+
+// newPrometheusHandler отдаёт /metrics из reg. Ошибка одного коллектора не
+// роняет весь ответ в 500 (ContinueOnError): исправные метрики отдаются,
+// причина уходит в лог через errLog (с ограничением частоты), а число ошибок
+// видно в promhttp_metric_handler_errors_total.
+func newPrometheusHandler(reg *prometheus.Registry, errLog *errorLogger) http.Handler {
+	return promhttp.HandlerFor(reg, promhttp.HandlerOpts{
+		ErrorHandling: promhttp.ContinueOnError,
+		ErrorLog:      promErrorLog{errLog},
+		Registry:      reg,
+	})
+}
+
+// promErrorLog передаёт ошибки promhttp в errorLogger.
+type promErrorLog struct{ l *errorLogger }
+
+func (p promErrorLog) Println(v ...any) {
+	msg := strings.TrimSuffix(fmt.Sprintln(v...), "\n")
+	p.l.Handle(errors.New("otelx: prometheus: " + msg))
 }

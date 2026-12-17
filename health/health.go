@@ -39,6 +39,9 @@ type entry struct {
 	optional bool
 	// flight — текущий запуск проверки. Общий для копий entry.
 	flight *flight
+	// track записывает результат запуска в состояние проверки (для логов
+	// смены состояния). Вызывается один раз на запуск, а не на вызывающего.
+	track func(ctx context.Context, err error)
 }
 
 // flight объединяет одновременные пробы: пока проверка выполняется, новые
@@ -96,7 +99,11 @@ func (h *Health) add(list *[]entry, probe string, c Checker, opts []CheckOption)
 	case checkStarted, checkShutdown:
 		panic(fmt.Sprintf("health: check name %q is reserved", c.Name()))
 	}
-	e := entry{checker: c, timeout: defaultCheckTimeout, flight: new(flight)}
+	name := c.Name()
+	e := entry{
+		checker: c, timeout: defaultCheckTimeout, flight: new(flight),
+		track: func(ctx context.Context, err error) { h.trackState(ctx, probe, name, err) },
+	}
 	for _, opt := range opts {
 		opt(&e)
 	}
@@ -121,7 +128,7 @@ func (h *Health) Started() bool { return h.started.Load() }
 
 // Live выполняет liveness-проверки.
 func (h *Health) Live(ctx context.Context) Report {
-	return h.run(ctx, probeLive, h.snapshot(&h.live))
+	return h.run(ctx, h.snapshot(&h.live))
 }
 
 // Ready выполняет readiness-проверки. До MarkStarted и после MarkShuttingDown
@@ -133,7 +140,7 @@ func (h *Health) Ready(ctx context.Context) Report {
 	case !h.started.Load():
 		return Report{Checks: map[string]CheckResult{checkStarted: {Err: ErrNotStarted}}}
 	}
-	return h.run(ctx, probeReady, h.snapshot(&h.ready))
+	return h.run(ctx, h.snapshot(&h.ready))
 }
 
 func (h *Health) startup() Report {
@@ -149,7 +156,7 @@ func (h *Health) snapshot(list *[]entry) []entry {
 	return append([]entry(nil), *list...)
 }
 
-func (h *Health) run(ctx context.Context, probe string, entries []entry) Report {
+func (h *Health) run(ctx context.Context, entries []entry) Report {
 	results := make([]error, len(entries))
 	var wg sync.WaitGroup
 	for i, e := range entries {
@@ -164,7 +171,6 @@ func (h *Health) run(ctx context.Context, probe string, entries []entry) Report 
 		if err != nil && !e.optional {
 			r.OK = false
 		}
-		h.trackState(ctx, probe, e.checker.Name(), err)
 	}
 	return r
 }
@@ -196,14 +202,31 @@ func (f *flight) join(ctx context.Context, e entry) *call {
 	f.cur = c
 	// Запуск общий: отмена ctx одного вызывающего (клиент отключился) не должна
 	// обрывать проверку для остальных. Значения ctx (trace) сохраняются.
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), e.timeout)
+	logCtx := context.WithoutCancel(ctx)
+	rctx, cancel := context.WithTimeout(logCtx, e.timeout)
 	go func() {
 		defer cancel()
-		c.err = safeCheck(rctx, e.checker)
+		res := make(chan error, 1)
+		go func() { res <- safeCheck(rctx, e.checker) }()
+		returned := true
+		select {
+		case c.err = <-res:
+		case <-rctx.Done():
+			// Проверка игнорирует ctx: запуск считается упавшим по своему таймауту.
+			c.err = fmt.Errorf("health: check %q: %w", e.checker.Name(), rctx.Err())
+			returned = false
+		}
+		// Состояние меняет результат запуска, а не дедлайн отдельного вызывающего.
+		e.track(logCtx, c.err)
+		close(c.done)
+		if !returned {
+			// Новый запуск — только после возврата зависшей проверки. Её поздний
+			// результат не нужен: запуск уже засчитан упавшим по таймауту.
+			<-res //nolint:errcheck // результат зависшей проверки уже не нужен
+		}
 		f.mu.Lock()
 		f.cur = nil
 		f.mu.Unlock()
-		close(c.done)
 	}()
 	return c
 }

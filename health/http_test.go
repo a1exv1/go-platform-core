@@ -74,3 +74,17 @@ func TestLiveHandler(t *testing.T) {
 		t.Errorf("livez: %d %q", code, body)
 	}
 }
+
+func TestVerboseMultilineError(t *testing.T) {
+	t.Parallel()
+	h := health.New()
+	h.AddReadiness(health.CheckFunc("db", func(context.Context) error {
+		return errors.Join(errors.New("primary down"), errors.New("[+]replica ok"))
+	}))
+	h.MarkStarted()
+	_, body, _ := get(t, h.ReadyHandler(), "/readyz?verbose")
+	want := "[-]db failed: primary down; [+]replica ok\nreadyz check failed\n"
+	if body != want {
+		t.Errorf("verbose = %q, want %q", body, want)
+	}
+}

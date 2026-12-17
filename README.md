@@ -56,7 +56,7 @@ func run(ctx context.Context) (err error) {
 	app := lifecycle.New(
 		lifecycle.WithLogger(log),
 		lifecycle.OnStarted(hl.MarkStarted),
-		lifecycle.OnShutdown(hl.MarkShuttingDown),
+		lifecycle.OnShutdown(hl.MarkShuttingDown), // хуки должны возвращаться сразу
 	)
 	// app.Add("debug", debugSrv)    // httpserver: пробы, /metrics (tel.MetricsHandler()), pprof
 	// app.Add("postgres", pool, lifecycle.StopTimeout(5*time.Second))
@@ -83,7 +83,7 @@ func run(ctx context.Context) (err error) {
 | `OTEL_METRICS_EXPORTER` | `prometheus` (`prometheus` \| `otlp` \| `none`; стандарт OTel — `otlp`) | otelx |
 | прочие стандартные `OTEL_*` | по спецификации OTel | экспортёры и SDK |
 
-`OTEL_*` никогда не префиксуются. OTLP поддерживается только по `http/protobuf`: `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` даёт ошибку `Setup`. Локально без коллектора задавайте `OTEL_TRACES_EXPORTER=none`.
+`OTEL_*` никогда не префиксуются. OTLP поддерживается только по `http/protobuf`. Если у сигнала с экспортёром `otlp` итоговый протокол другой (`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`/`..._METRICS_PROTOCOL`, а при пустом — `OTEL_EXPORTER_OTLP_PROTOCOL`), `otelx.Config.Validate` возвращает ошибку уже при `config.Load`. При `OTEL_TRACES_EXPORTER=none` спаны по умолчанию не записываются, `trace_id` в логах остаётся. Локально без коллектора задавайте `OTEL_TRACES_EXPORTER=none`.
 
 ## Требования к сервису и чарту
 

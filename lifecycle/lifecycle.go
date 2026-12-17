@@ -82,14 +82,19 @@ func (a *App) Run(ctx context.Context) error {
 	w := newWatcher(len(comps))
 	defer w.close()
 
+	begin := time.Now()
 	started, err := a.start(ctx, comps, w)
 	if err != nil || ctx.Err() != nil {
 		// Откат: без хуков OnShutdown и без паузы drain.
 		err = errors.Join(err, a.stop(ctx, started, w))
 		return errors.Join(err, a.late(ctx, w))
 	}
-	for _, fn := range a.opts.onStarted {
-		fn()
+	a.opts.log.LogAttrs(ctx, slog.LevelInfo, "lifecycle: started",
+		slog.Int("components", len(started)), slog.Duration("duration", time.Since(begin)))
+	if err := runHooks("OnStarted", a.opts.onStarted, true); err != nil {
+		// Паника в хуке запуска — отказ запуска: откат, как при ошибке Start.
+		err = errors.Join(err, a.stop(ctx, started, w))
+		return errors.Join(err, a.late(ctx, w))
 	}
 
 	var cause error
@@ -133,7 +138,7 @@ func (a *App) start(ctx context.Context, comps []*component, w *watcher) ([]*com
 			return started, fmt.Errorf("lifecycle: start %q: %w", c.name, err)
 		}
 		begin := time.Now()
-		if err := c.c.Start(startCtx); err != nil {
+		if err := safeStart(startCtx, c); err != nil {
 			if ctx.Err() != nil {
 				return started, nil // запуск прерван отменой ctx: штатно
 			}
@@ -176,10 +181,10 @@ func (a *App) logCause(ctx context.Context) {
 
 // shutdown — остановка после запуска: хуки, пауза drain (если > 0), Stop.
 func (a *App) shutdown(ctx context.Context, started []*component, w *watcher, drain time.Duration) error {
-	for _, fn := range a.opts.onShutdown {
-		fn()
-	}
 	var errs []error
+	if err := runHooks("OnShutdown", a.opts.onShutdown, false); err != nil {
+		errs = append(errs, err) // остановка продолжается
+	}
 	if drain > 0 {
 		a.opts.log.LogAttrs(ctx, slog.LevelInfo, "lifecycle: draining",
 			slog.Duration("delay", drain))
@@ -204,10 +209,9 @@ func (a *App) stop(ctx context.Context, started []*component, w *watcher) error 
 	deadline := time.Now().Add(a.opts.shutdownTimeout)
 	var errs []error
 	for _, c := range slices.Backward(started) {
-		window := time.Until(deadline)
-		if window <= 0 {
-			window = minStopWindow // общий бюджет исчерпан: всё равно даём шанс закрыться
-		}
+		// Остаток бюджета, но не меньше минимального окна: даже когда бюджет
+		// почти или полностью исчерпан, у компонента есть шанс закрыться.
+		window := max(time.Until(deadline), minStopWindow)
 		if c.stopTimeout > 0 {
 			window = min(window, c.stopTimeout)
 		}
@@ -227,20 +231,60 @@ func (a *App) stop(ctx context.Context, started []*component, w *watcher) error 
 	return errors.Join(errs...)
 }
 
+// runHooks вызывает хуки по порядку, перехватывая панику в каждом.
+// stopOnPanic: OnStarted прерывается на первой панике (дальше откат),
+// OnShutdown выполняет все хуки — MarkShuttingDown не должен пропасть.
+func runHooks(kind string, hooks []func(), stopOnPanic bool) error {
+	var errs []error
+	for _, fn := range hooks {
+		if err := callHook(fn); err != nil {
+			errs = append(errs, fmt.Errorf("lifecycle: %s hook: %w", kind, err))
+			if stopOnPanic {
+				break
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func callHook(fn func()) (err error) {
+	defer catchPanic(&err)
+	fn()
+	return nil
+}
+
+// safeStart вызывает Start, превращая панику в ошибку.
+func safeStart(ctx context.Context, c *component) (err error) {
+	defer catchPanic(&err)
+	return c.c.Start(ctx) //nolint:wrapcheck // оборачивает вызывающий, с именем компонента
+}
+
 // stopWithin вызывает Stop в горутине и возвращается не позже окна, даже
 // если компонент нарушает контракт и игнорирует ctx.
 func stopWithin(base context.Context, c *component, window time.Duration) error {
 	ctx, cancel := context.WithTimeout(base, window)
 	defer cancel()
 	res := make(chan error, 1)
-	go func() { res <- c.c.Stop(ctx) }()
+	go func() {
+		var err error
+		defer func() { res <- err }()
+		defer catchPanic(&err)
+		err = c.c.Stop(ctx)
+	}()
+	var err error
 	select {
-	case err := <-res:
-		if err != nil {
-			return fmt.Errorf("lifecycle: stop %q: %w", c.name, err)
-		}
-		return nil
+	case err = <-res:
 	case <-ctx.Done():
-		return fmt.Errorf("lifecycle: stop %q: %w", c.name, ctx.Err())
+		// Если Stop вернулся одновременно с дедлайном, select мог выбрать эту
+		// ветку случайно: его результат важнее ложного deadline exceeded.
+		select {
+		case err = <-res:
+		default:
+			err = ctx.Err()
+		}
 	}
+	if err != nil {
+		return fmt.Errorf("lifecycle: stop %q: %w", c.name, err)
+	}
+	return nil
 }

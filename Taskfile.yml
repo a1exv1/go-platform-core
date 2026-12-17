@@ -37,6 +37,8 @@ tasks:
       - go test -race -count=1 -coverprofile=coverage.out ./...
       - go tool cover -func=coverage.out
 
+  # Команды vuln, tidy-check и test-integration продублированы в .gitlab-ci.yml
+  # (CI не вызывает task ради скорости). Меняйте их в обоих файлах вместе.
   vuln:
     desc: Уязвимости в достижимом коде библиотеки и в инструментах (код 3 при находке)
     cmds:

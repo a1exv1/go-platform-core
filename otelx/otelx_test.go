@@ -79,18 +79,40 @@ func TestConfigValidate(t *testing.T) {
 	}
 }
 
-func TestGRPCProtocolRejected(t *testing.T) {
-	for _, env := range []string{
-		"OTEL_EXPORTER_OTLP_PROTOCOL",
-		"OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
-		"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL",
+func TestProtocolValidation(t *testing.T) {
+	t.Parallel()
+	otlpBoth := Config{TracesExporter: "otlp", MetricsExporter: "otlp"}
+	with := func(c Config, f func(*Config)) Config { f(&c); return c }
+	for _, tc := range []struct {
+		name    string
+		cfg     Config
+		wantErr string // подстрока; "" — без ошибки
+		grpc    bool
+	}{
+		{"default", otlpBoth, "", false},
+		{"general grpc", with(otlpBoth, func(c *Config) { c.Protocol = "grpc" }), "OTEL_EXPORTER_OTLP_PROTOCOL", true},
+		{"signal overrides general", with(otlpBoth, func(c *Config) {
+			c.Protocol, c.TracesProtocol, c.MetricsProtocol = "grpc", "http/protobuf", "http/protobuf"
+		}), "", false},
+		{"traces grpc case and space", with(otlpBoth, func(c *Config) { c.TracesProtocol = " GRPC " }), "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", true},
+		{"http/json unsupported", with(otlpBoth, func(c *Config) { c.MetricsProtocol = "http/json" }), "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", false},
+		{"case-insensitive http/protobuf", with(otlpBoth, func(c *Config) { c.Protocol = "HTTP/Protobuf" }), "", false},
+		{"grpc ignored without otlp", Config{TracesExporter: "none", MetricsExporter: "prometheus", Protocol: "grpc", MetricsProtocol: "grpc"}, "", false},
 	} {
-		t.Run(env, func(t *testing.T) {
-			t.Setenv(env, "grpc")
-			restoreGlobals(t)
-			_, err := Setup(t.Context(), Config{TracesExporter: "none", MetricsExporter: "none"}, testInfo)
-			if !errors.Is(err, ErrGRPCProtocol) || !strings.Contains(err.Error(), "http/protobuf") {
-				t.Errorf("Setup() = %v", err)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := tc.cfg.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Validate() = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), "http/protobuf") {
+				t.Fatalf("Validate() = %v, want mention of %s and http/protobuf", err, tc.wantErr)
+			}
+			if errors.Is(err, ErrGRPCProtocol) != tc.grpc {
+				t.Errorf("errors.Is(ErrGRPCProtocol) = %v, want %v", !tc.grpc, tc.grpc)
 			}
 		})
 	}
@@ -164,16 +186,20 @@ func TestExportErrorsDeduplicated(t *testing.T) {
 			WithLogger(slog.New(slog.NewJSONHandler(&buf, nil))))
 		for range 12 { // коллектор недоступен: ошибка на каждой отправке раз в 5s
 			otel.Handle(errors.New("export failed: connection refused"))
-			time.Sleep(5 * time.Second)
+			<-time.After(5 * time.Second)
 		}
-		otel.Handle(errors.New("export failed: connection refused")) // 60s спустя
+		<-time.After(2 * time.Second)                                // t=62s: окно первой ошибки закрыто
+		otel.Handle(errors.New("export failed: connection refused")) // новое окно
 		otel.Handle(errors.New("other error"))
 		lines := buf.lines()
-		if len(lines) != 3 {
-			t.Fatalf("got %d lines, want 3 (first, after interval, other):\n%s", len(lines), strings.Join(lines, "\n"))
+		if len(lines) != 4 {
+			t.Fatalf("got %d lines, want 4 (first, summary, new window, other):\n%s", len(lines), strings.Join(lines, "\n"))
 		}
 		if !strings.Contains(lines[1], `"suppressed":11`) {
-			t.Errorf("second line must report suppressed repeats: %s", lines[1])
+			t.Errorf("summary line must report suppressed repeats: %s", lines[1])
+		}
+		if strings.Contains(lines[2], "suppressed") {
+			t.Errorf("new window starts without suppressed: %s", lines[2])
 		}
 	})
 }
@@ -232,5 +258,61 @@ func TestPartialSetupCleanup(t *testing.T) {
 	}
 	if !exp.shutdown {
 		t.Error("TracerProvider created before the failure was not shut down")
+	}
+}
+
+func TestNilLoggerMeansDefault(t *testing.T) {
+	setup(t, Config{TracesExporter: "none", MetricsExporter: "none"}, WithLogger(nil))
+	otel.Handle(errors.New("export failed")) // не должно паниковать
+}
+
+func TestTracesNoneDoesNotRecord(t *testing.T) {
+	t.Setenv("OTEL_TRACES_SAMPLER", "")
+	setup(t, Config{TracesExporter: "none", MetricsExporter: "none"})
+	_, span := otel.Tracer("t").Start(t.Context(), "s")
+	defer span.End()
+	if !span.SpanContext().IsValid() || span.IsRecording() {
+		t.Errorf("valid=%v recording=%v, want valid non-recording span", span.SpanContext().IsValid(), span.IsRecording())
+	}
+}
+
+func TestTracesNoneRespectsExplicitSampler(t *testing.T) {
+	t.Setenv("OTEL_TRACES_SAMPLER", "always_on")
+	setup(t, Config{TracesExporter: "none", MetricsExporter: "none"})
+	_, span := otel.Tracer("t").Start(t.Context(), "s")
+	defer span.End()
+	if !span.IsRecording() {
+		t.Error("explicit OTEL_TRACES_SAMPLER must be respected")
+	}
+}
+
+// blockingSpanExporter висит в Shutdown до отмены ctx (недоступный коллектор).
+type blockingSpanExporter struct{ *tracetest.InMemoryExporter }
+
+func (blockingSpanExporter) Shutdown(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// ctxMetricExporter запоминает, был ли ctx уже истёкшим в Shutdown.
+type ctxMetricExporter struct {
+	fakeMetricExporter
+	expiredAtShutdown bool
+}
+
+func (e *ctxMetricExporter) Shutdown(ctx context.Context) error {
+	e.expiredAtShutdown = ctx.Err() != nil
+	return nil
+}
+
+func TestShutdownMetricsNotStarvedByTraces(t *testing.T) {
+	mexp := &ctxMetricExporter{}
+	tel := setup(t, Config{TracesExporter: "otlp", MetricsExporter: "otlp"},
+		WithSpanExporter(blockingSpanExporter{tracetest.NewInMemoryExporter()}), WithMetricExporter(mexp))
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_ = tel.Shutdown(ctx)
+	if mexp.expiredAtShutdown {
+		t.Error("metrics shutdown got an expired ctx: traces consumed the whole budget")
 	}
 }

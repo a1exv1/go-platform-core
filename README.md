@@ -1,93 +1,117 @@
-# core
+# platform-go/core
 
+Базовая библиотека для Go-микросервисов платформы `platform-go`. Даёт то, что нужно каждому сервису независимо от транспорта и хранилища: запуск и корректную остановку, конфигурацию из окружения, логирование, телеметрию и health-пробы для Kubernetes. Фреймворка и DI-контейнера нет: сервис собирается в `main` вручную, порядок запуска и остановки виден в коде.
 
+| Пакет | Назначение |
+|---|---|
+| `lifecycle` | `App`, `Component`, `Failer`: запуск в порядке `Add`, остановка в обратном с паузой drain и бюджетом; `NotifyContext` для сигналов |
+| `config` | `Load[T]` из переменных окружения (caarlos0/env), `Validator`, `Secret` |
+| `buildinfo` | имя, версия, коммит и среда сервиса |
+| `logx` | `*slog.Logger` с `service`/`version`/`env`, `trace_id`/`span_id` и атрибутами из ctx |
+| `otelx` | провайдеры трейсов и метрик OTel, Prometheus-хендлер |
+| `health` | пробы `/livez`, `/readyz`, `/startupz` и программный API |
 
-## Getting started
+Пакеты используются по отдельности. Направление импортов: `logx` → `buildinfo`, `otelx` → `buildinfo`, остальные пакеты `core` друг от друга не зависят (проверяется depguard и `internal/archtest`).
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Установка
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+```sh
+go get gitlab.com/platform-go/core@latest
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/platform-go/core.git
-git branch -M main
-git push -uf origin main
+
+Требуется Go 1.26 или новее.
+
+## Пример
+
+```go
+func main() {
+	ctx, stop := lifecycle.NotifyContext(context.Background())
+	defer stop()
+	if err := run(ctx); err != nil {
+		slog.Error("service stopped with error", "err", err) // единственное место логирования итоговой ошибки
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context) (err error) {
+	cfg, err := config.Load[Config]()
+	if err != nil {
+		return err
+	}
+	info := buildinfo.New(cfg.Service)
+	log := logx.New(cfg.Log, info)
+	logx.SetDefault(log)
+
+	tel, err := otelx.Setup(ctx, cfg.OTel, info, otelx.WithLogger(log))
+	if err != nil {
+		return err
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		err = errors.Join(err, tel.Shutdown(sctx))
+	}()
+
+	hl := health.New(health.WithLogger(log))
+	app := lifecycle.New(
+		lifecycle.WithLogger(log),
+		lifecycle.OnStarted(hl.MarkStarted),
+		lifecycle.OnShutdown(hl.MarkShuttingDown),
+	)
+	// app.Add("debug", debugSrv)    // httpserver: пробы, /metrics (tel.MetricsHandler()), pprof
+	// app.Add("postgres", pool, lifecycle.StopTimeout(5*time.Second))
+	// app.Add("http", srv)
+	return app.Run(ctx)
+}
 ```
 
-## Integrate with your tools
+Компилируемая версия — `Example_service` в [lifecycle/example_app_test.go](lifecycle/example_app_test.go).
 
-* [Set up project integrations](https://gitlab.com/platform-go/core/-/settings/integrations)
+## Переменные окружения
 
-## Collaborate with your team
+Имена без префикса; префикс задаёт сервис через `envPrefix`, кроме `OTEL_*`.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+| Переменная | По умолчанию | Пакет |
+|---|---|---|
+| `SERVICE_NAME` | обязательна | buildinfo |
+| `SERVICE_ENV` | `local` | buildinfo |
+| `LOG_LEVEL` | `info` | logx |
+| `LOG_FORMAT` | `json` (`json` \| `text`) | logx |
+| `LOG_SOURCE` | `false` | logx |
+| `OTEL_SDK_DISABLED` | `false` | otelx |
+| `OTEL_TRACES_EXPORTER` | `otlp` (`otlp` \| `none`) | otelx |
+| `OTEL_METRICS_EXPORTER` | `prometheus` (`prometheus` \| `otlp` \| `none`; стандарт OTel — `otlp`) | otelx |
+| прочие стандартные `OTEL_*` | по спецификации OTel | экспортёры и SDK |
 
-## Test and Deploy
+`OTEL_*` никогда не префиксуются. OTLP поддерживается только по `http/protobuf`: `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` даёт ошибку `Setup`. Локально без коллектора задавайте `OTEL_TRACES_EXPORTER=none`.
 
-Use the built-in continuous integration in GitLab.
+## Требования к сервису и чарту
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+- **Версия в образе.** В Docker-сборке `.git` обычно исключён, поэтому Dockerfile передаёт `-ldflags "-X gitlab.com/platform-go/core/buildinfo.version=... -X gitlab.com/platform-go/core/buildinfo.commit=..."`.
+- **Остановка.** `terminationGracePeriodSeconds` ≥ `DrainDelay` + `ShutdownTimeout` + сброс телеметрии + запас = 10 + 20 + 5 + 5 = **40s** для значений по умолчанию. `preStop` не нужен: пауза drain внутри приложения. Если общий бюджет `Stop` исчерпан, каждый следующий компонент всё равно получает до 1s: в худшем случае остановка длится на (N−1)s дольше `ShutdownTimeout` (N — число компонентов), запас должен это покрывать. При остановке из-за отказа компонента паузы drain нет.
+- **Запуск.** `startupProbe.failureThreshold × periodSeconds` > `StartTimeout` (30s по умолчанию).
+- **Таймауты проб.** `timeoutSeconds` пробы > самого длинного `health.WithTimeout` её проверок (по умолчанию 800ms, поэтому подходит `timeoutSeconds: 1` по умолчанию).
+- **Readiness.** Только локальные условия; внешние зависимости — осознанно или как `health.Optional()`, иначе сбой общей БД выведет из балансировки все поды. Liveness не проверяет внешние зависимости.
 
-***
+## Зависимость от gRPC
 
-# Editing this README
+`go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp` v1 транзитивно линкует `google.golang.org/grpc`. Это временное исключение из правил платформы ([ADR 0002](docs/adr/0002-grpc-via-otlptracehttp.md)): остальные пакеты `core` от gRPC свободны, а `internal/archtest` не даёт gRPC появиться другим путём.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## Разработка
 
-## Suggestions for a good README
+```sh
+go tool -modfile=tools/go.mod task lint test   # после каждого изменения
+go tool -modfile=tools/go.mod task cover vuln  # перед релизом
+go tool -modfile=tools/go.mod task --list      # все задачи
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Инструменты разработки закреплены в отдельном модуле `tools/go.mod`, поэтому в `go.mod` библиотеки их нет. golangci-lint ставится бинарником: `task lint` скачивает в `.bin/` версию из `GOLANGCI_LINT_VERSION` в `Taskfile.yml`, ту же, что в CI.
 
-## Name
-Choose a self-explaining name for your project.
+Renovate обновляет только CI и `tools/go.mod`, а в `go.mod` открывает только MR `[SECURITY]` для уязвимых прямых зависимостей. Остальные зависимости библиотеки поднимаются вручную (`task deps-outdated`, затем `go get <модуль>@<версия>` и `task tidy`), потому что каждая версия в `go.mod` становится минимальной для всех сервисов. Подробности — [ADR 0005](docs/adr/0005-dependency-updates.md).
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+## Документы
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+- [Спецификация](docs/superpowers/specs/2026-12-16-platform-core-design.md)
+- [Соглашения платформы](docs/platform/conventions.md)
+- [Решения (ADR)](docs/adr/)
+- [CHANGELOG](CHANGELOG.md)

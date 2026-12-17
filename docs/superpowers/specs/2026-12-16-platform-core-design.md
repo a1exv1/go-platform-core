@@ -1,6 +1,8 @@
 # platform-go/core — дизайн
 
-Статус: утверждена · 2026-12-16 · ред. 2: учтено независимое ревью
+Статус: утверждена · 2026-12-16 · ред. 3: поправки по итогам реализации v0.1.0
+
+> **Источник правды для контракта — код `core` v0.1.0:** godoc, README и [ADR в репозитории core](https://gitlab.com/platform-go/core/-/tree/main/docs/adr). Этот документ — исходный дизайн. Отклонения, принятые при реализации, перечислены в разделе «Поправки по итогам реализации» в конце и внесены в текст там, где они меняют контракт для `httpserver` и `pg`.
 
 Общие правила (стиль API, ошибки, тесты, CI) описаны в [Соглашениях platform-go](../../platform/conventions.md). Здесь они не повторяются, но обязательны.
 
@@ -131,8 +133,12 @@ type SignalError struct{ Signal os.Signal }
 | `WithStartTimeout(d)` | 30s | общий лимит на запуск всех компонентов |
 | `WithDrainDelay(d)` | 10s | пауза между началом остановки и `Stop` компонентов (см. «Связка и остановка в Kubernetes») |
 | `WithShutdownTimeout(d)` | 20s | общий лимит на `Stop` всех компонентов, drain сюда не входит |
-| `OnStarted(func())` | — | после успешного запуска всех компонентов; можно передавать несколько раз |
-| `OnShutdown(func())` | — | первым делом при начале остановки, до паузы drain; можно передавать несколько раз |
+| `OnStarted(func())` | — | после успешного запуска всех компонентов; можно передавать несколько раз. **Хук не блокируется** |
+| `OnShutdown(func())` | — | первым делом при начале остановки, до паузы drain; можно передавать несколько раз. **Хук не блокируется** |
+
+Хуки вызываются синхронно и до начала бюджета `ShutdownTimeout`, поэтому обязаны вернуться сразу; длительная работа — в `Start`/`Stop`. Отсюда требование к `httpserver`: `Drain()` не блокируется ([ADR 0012 core](https://gitlab.com/platform-go/core/-/blob/main/docs/adr/0012-review-2026-12-17.md)). Неположительные таймауты в опциях вызывают панику в самой функции опции (ошибка программиста), `WithLogger(nil)` означает `slog.Default()`.
+
+**Паника** в `Start`, `Stop`, адаптерах и хуках перехватывается и превращается в ошибку `panicked: <значение>` со стеком: паника в `Start` и `OnStarted` — ошибка запуска с откатом, в `Stop` и `OnShutdown` — попадает в итоговую ошибку, остановка продолжается.
 
 Семантика `Run`:
 
@@ -145,7 +151,7 @@ type SignalError struct{ Signal os.Signal }
    - Вызываются хуки `OnShutdown`.
    - Пауза `DrainDelay`. Прервать её может только второй сигнал, через `NotifyContext`, принудительным завершением процесса.
    - Компоненты останавливаются последовательно в обратном порядке. Контекст для `Stop` не наследует отмену от `ctx` из `Run`.
-   - **Бюджет.** Общий бюджет — `ShutdownTimeout`. Дедлайн `Stop` компонента — меньшее из его `StopTimeout` (если задан) и остатка общего бюджета. Если общий бюджет исчерпан, оставшиеся компоненты всё равно получают `Stop` с минимальным окном 1s: ресурсам нужен шанс закрыться.
+   - **Бюджет.** Общий бюджет — `ShutdownTimeout`. Дедлайн `Stop` компонента — меньшее из его `StopTimeout` (если задан) и окна `max(остаток общего бюджета, 1s)`: даже при почти исчерпанном бюджете каждый компонент получает не меньше 1s ([ADR 0012 core](https://gitlab.com/platform-go/core/-/blob/main/docs/adr/0012-review-2026-12-17.md)). Худший случай — `ShutdownTimeout` + до 1s на компонент.
    - Ошибки `Stop` не прерывают остановку остальных компонентов и собираются через `errors.Join`.
    - Если отказ компонента пришёл во время drain или `Stop`, он пишется в лог и добавляется в итоговую ошибку.
 4. **Результат.** `nil`, если остановка произошла по сигналу и ошибок `Stop` не было. Иначе — `errors.Join` причины отказа и ошибок `Stop`.
@@ -154,7 +160,7 @@ type SignalError struct{ Signal os.Signal }
    - Компонент никогда не закрывает канал. Если `App` всё же прочитал `nil` из закрытого канала, он перестаёт следить за этим каналом и не считает это отказом.
    - После вызова `Stop` компонент в канал не пишет: `http.ErrServerClosed` — не отказ.
    - `App` следит за каналом с момента успешного `Start` компонента. Его внутренние горутины завершаются вместе с `Run`, а не по закрытию каналов, иначе утечка и зависание тестов под synctest.
-   - Отказ после полного запуска обрабатывается как сигнал, но без паузы drain: `OnShutdown`, `Stop`. Сервис уже неисправен, и пауза только задержала бы перезапуск ([ADR 0009](../../adr/0009-lifecycle-failure-shutdown-and-exit-code.md)).
+   - Отказ после полного запуска обрабатывается как сигнал, но без паузы drain: `OnShutdown`, `Stop`. Сервис уже неисправен, и пауза только задержала бы перезапуск ([ADR 0009 core](https://gitlab.com/platform-go/core/-/blob/main/docs/adr/0009-lifecycle-failure-shutdown-and-exit-code.md)).
 6. **Повторный вызов.** `Run` вызывается один раз, повторный вызов возвращает ошибку. `Add` после `Run` вызывает панику: это ошибка программиста.
 
 Пример `main` (контракт удобства; итоговый вид шаблона может отличаться):
@@ -330,7 +336,7 @@ func (h *Health) AddReadiness(c Checker, opts ...CheckOption)
 func (h *Health) AddLiveness(c Checker, opts ...CheckOption)
 
 // CheckOption
-func WithTimeout(d time.Duration) CheckOption // по умолчанию 2s
+func WithTimeout(d time.Duration) CheckOption // по умолчанию 800ms (ADR 0008 core)
 func Optional() CheckOption                   // видна в отчёте, но не влияет на итоговый статус
 
 func (h *Health) MarkStarted()
@@ -343,8 +349,16 @@ func (h *Health) Started() bool
 
 type Report struct {
     OK     bool
-    Checks map[string]error // имя → nil или ошибка; Optional-проверки помечены
+    Checks map[string]CheckResult // имя → результат (ADR 0003 core)
 }
+
+type CheckResult struct {
+    Err      error // nil — проверка прошла
+    Optional bool  // не влияет на Report.OK
+}
+// До MarkStarted и после MarkShuttingDown проверки не запускаются: Ready возвращает
+// псевдопроверку "started" (ErrNotStarted) или "shutdown" (ErrShuttingDown).
+// Пустое, повторное или зарезервированное ("started", "shutdown") имя проверки — паника.
 
 // HTTP-обёртки над программным API.
 func (h *Health) LiveHandler() http.Handler    // /livez
@@ -438,7 +452,7 @@ func (h *Health) StartupHandler() http.Handler // /startupz
 ## Решения автора, а не пользователя
 
 Пользователь их явно не обсуждал:
-- Значения по умолчанию: `DrainDelay` 10s, `ShutdownTimeout` 20s, `StartTimeout` 30s, сброс телеметрии 5s, таймаут проверки 2s.
+- Значения по умолчанию: `DrainDelay` 10s, `ShutdownTimeout` 20s, `StartTimeout` 30s, сброс телеметрии 5s, таймаут проверки 800ms (ADR 0008 core).
 - Пауза drain внутри приложения, без `preStop`; `terminationGracePeriodSeconds` = 40s.
 - Телеметрия сбрасывается через `defer` в `run()`, а не как компонент `App`.
 - Только OTLP `http/protobuf`, без `autoexport` и gRPC в зависимостях.
@@ -448,3 +462,20 @@ func (h *Health) StartupHandler() http.Handler // /startupz
 - Readiness по умолчанию только с локальными условиями, внешние проверки `Optional`.
 - Пути проб `/livez`, `/readyz`, `/startupz`, формат ответа как у kube-apiserver.
 - Нет поддержки `.env` и файлов конфигурации; godoc и документация на русском.
+
+## Поправки по итогам реализации v0.1.0
+
+Решения исполнителя `core`, согласованные с пользователем или принятые по ревью. Полный текст — в [ADR core](https://gitlab.com/platform-go/core/-/tree/main/docs/adr).
+
+| ADR core | Что изменилось | Кого касается |
+|---|---|---|
+| 0002, 0011 | gRPC разрешён только транзитивно через `otlptracehttp` в `otelx`; depguard запрещает gRPC-экспортёры, `internal/archtest` проверяет граф зависимостей | все библиотеки: свой archtest на запрещённые зависимости |
+| 0003 | `Report.Checks` — `map[string]CheckResult{Err, Optional}`; псевдопроверки `started`/`shutdown`; паника на пустое, повторное или зарезервированное имя | `httpserver` (grpchealth, `?verbose`) |
+| 0004, 0009 | Отказ после запуска — остановка без паузы drain; второй сигнал — выход с кодом 128+n (130/143) | `httpserver`, `pg`, чарт |
+| 0005 | Инструменты в `tools/go.mod`; Renovate в библиотеках не трогает `go.mod`; интеграционные тесты в файлах `*_integration_test.go`; `GOTOOLCHAIN=local` | все репозитории (уже в соглашениях) |
+| 0006 | `Load` вызывает `Validate` вложенных структур сам; `Secret` — непрозрачная структура, `NewSecret`/`Value()` | `pg` (пароль), `httpserver` |
+| 0007 | `logx.WithLevelVar` для смены уровня на ходу; дополнительные хендлеры без корреляции | шаблон |
+| 0008 | Проверки health — общий запуск на всех вызывающих, состояние по запуску; таймаут по умолчанию 800ms; `timeoutSeconds` пробы больше самого длинного таймаута проверки | `pg` (свой checker), чарт |
+| 0010 | Конфликт schema URL не фатален; ошибки OTel пишутся с ограничением частоты | — |
+| 0012 | Паника → ошибка; хуки не блокируются (`httpserver.Drain()`); окно `Stop` ≥ 1s; валидация опций; протокол OTLP проверяется в `otelx.Config.Validate`; при `OTEL_TRACES_EXPORTER=none` — `ParentBased(NeverSample)` | все |
+

@@ -56,8 +56,8 @@ func TestConfigValidate(t *testing.T) {
 		wantErr string
 	}{
 		{"ok", Config{Name: "svc", Environment: "prod"}, ""},
-		{"no name", Config{Environment: "prod"}, "SERVICE_NAME"},
-		{"no env", Config{Name: "svc"}, "SERVICE_ENV"},
+		{"no name", Config{Environment: "prod"}, "Name is required"},
+		{"zero env is default", Config{Name: "svc"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -73,6 +73,13 @@ func TestConfigValidate(t *testing.T) {
 				t.Fatalf("Validate() = %v, want error containing %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestNewDefaultEnvironment(t *testing.T) {
+	t.Parallel()
+	if got := New(Config{Name: "svc"}).Environment; got != "local" {
+		t.Errorf("New().Environment = %q, want local", got)
 	}
 }
 

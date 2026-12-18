@@ -22,11 +22,16 @@ type Info struct {
 	Environment string
 }
 
-// New собирает Info из конфига и данных сборки.
+// New собирает Info из конфига и данных сборки. Пустая Environment
+// становится "local".
 func New(cfg Config) Info {
 	bi, ok := debug.ReadBuildInfo()
 	v, c := resolve(version, commit, bi, ok)
-	return Info{Name: cfg.Name, Version: v, Commit: c, Environment: cfg.Environment}
+	env := cfg.Environment
+	if env == "" {
+		env = defaultEnvironment
+	}
+	return Info{Name: cfg.Name, Version: v, Commit: c, Environment: env}
 }
 
 func resolve(ldVersion, ldCommit string, bi *debug.BuildInfo, ok bool) (v, c string) {

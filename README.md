@@ -4,8 +4,8 @@
 
 | Пакет | Назначение |
 |---|---|
-| `lifecycle` | `App`, `Component`, `Failer`: запуск в порядке `Add`, остановка в обратном с паузой drain и бюджетом; `NotifyContext` для сигналов |
-| `config` | `Load[T]` из переменных окружения (caarlos0/env), `Validator`, `Secret` |
+| `lifecycle` | `App`, `Component`, `Failer`, `Finisher`: запуск в порядке `Add`, остановка в обратном с паузой drain и бюджетом; адаптеры `Worker` и `Task` для блокирующих функций; пресеты `ServicePreset` и `WorkerPreset`; `NotifyContext` для сигналов |
+| `config` | `Load[T]` из переменных окружения (caarlos0/env), `Validate[T]` для конфига из любого загрузчика, `Validator`, `Secret` |
 | `buildinfo` | имя, версия, коммит и среда сервиса |
 | `logx` | `*slog.Logger` с `service`/`version`/`env`, `trace_id`/`span_id` и атрибутами из ctx |
 | `health` | пробы `/livez`, `/readyz`, `/startupz` и программный API |
@@ -67,13 +67,30 @@ func run(ctx context.Context) error {
 
 Компилируемая версия — `Example_service` в [lifecycle/example_service_test.go](lifecycle/example_service_test.go). Сборка с телеметрией (`otelx.Setup` и сброс в `defer`) — в README и `Example_service` модуля [go-platform-otelx](https://github.com/a1exv1/go-platform-otelx).
 
+## Воркеры и задачи
+
+Блокирующая функция `Run(ctx) error` подключается адаптером: `lifecycle.Worker` — фоновый цикл (вернулась сама — отказ), `lifecycle.Task` — конечная работа. Когда все задачи сделаны, `App.Run` штатно останавливает остальные компоненты и возвращает `nil`; задача, прерванная сигналом или отказом, даёт `lifecycle.ErrUnfinished`.
+
+```go
+app := lifecycle.New(lifecycle.WorkerPreset(), lifecycle.WithLogger(log)) // без паузы drain
+app.Add("postgres", lifecycle.Closer(db))
+app.Add("report", lifecycle.Task(buildReport)) // func(ctx context.Context) error
+err := app.Run(ctx) // nil — отчёт готов; errors.Is(err, lifecycle.ErrUnfinished) — прерван
+```
+
+`Task` — для приложений, чья цель — сама работа (cron, batch, миграция отдельным запуском). Сервис с одной `Task` остановится, когда она закончится, поэтому разовую работу при запуске сервиса делают в `Start` компонента или в хуке `OnStarted`. Компилируемая версия — `Example_task` в [lifecycle/example_task_test.go](lifecycle/example_task_test.go), решения — [ADR 0017](docs/adr/0017-lifecycle-workers-and-tasks.md).
+
+## Конфиг
+
+Конфиги пакетов — обычные структуры с методом `Validate`. Теги `env` содержат только имена переменных; нулевое значение поля означает значение по умолчанию, его подставляет конструктор (`buildinfo.New`, `logx.New`). Поэтому структура, заполненная своим загрузчиком (файл, флаги, тест) и проверенная `config.Validate(&cfg)`, получает те же умолчания и ошибки, что и через `config.Load`. Действующие значения читайте у построенного объекта (`buildinfo.Info.Environment`), а не в `Config`. Подробнее — [ADR 0016](docs/adr/0016-config-defaults-in-code.md).
+
 ## Переменные окружения
 
-Имена без префикса; префикс задаёт сервис через `envPrefix`.
+Имена без префикса; префикс задаёт сервис через `envPrefix`. «По умолчанию» — значение, которое подставляет конструктор для пустого поля.
 
 | Переменная | По умолчанию | Пакет |
 |---|---|---|
-| `SERVICE_NAME` | обязательна | buildinfo |
+| `SERVICE_NAME` | обязательна (проверяет `Validate`) | buildinfo |
 | `SERVICE_ENV` | `local` | buildinfo |
 | `LOG_LEVEL` | `info` | logx |
 | `LOG_FORMAT` | `json` (`json` \| `text`) | logx |

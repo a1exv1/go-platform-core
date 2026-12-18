@@ -2,6 +2,7 @@ package lifecycle_test
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"sync"
 	"syscall"
@@ -90,3 +91,25 @@ func signalCtx(t *testing.T) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	return ctx, func() { cancel(&lifecycle.SignalError{Signal: syscall.SIGTERM}) }
 }
+
+func discardLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+// finishing — fake с каналом Finished.
+type finishing struct {
+	*fake
+	done chan struct{}
+}
+
+func (f *finishing) Finished() <-chan struct{} { return f.done }
+
+func newFinishing(name string, j *journal) *finishing {
+	return &finishing{fake: &fake{name: name, j: j}, done: make(chan struct{})}
+}
+
+// failFinishing — fake и с Failed, и с Finished.
+type failFinishing struct {
+	*finishing
+	ch chan error
+}
+
+func (f *failFinishing) Failed() <-chan error { return f.ch }

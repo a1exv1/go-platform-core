@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Добавлено
+
+- `config.Validate[T any](cfg *T) error`: рекурсивная проверка конфига, заполненного любым загрузчиком, тем же обходом, что у `config.Load`. Ошибка вложенной структуры помечается её путём (`Server.Debug: ...`). [ADR 0016](docs/adr/0016-config-defaults-in-code.md).
+- `lifecycle.Finisher`: необязательный интерфейс компонента с конечной работой. Если среди компонентов есть `Finisher`, `App.Run` штатно останавливает всё, когда все они сделаны, и возвращает `nil`. [ADR 0017](docs/adr/0017-lifecycle-workers-and-tasks.md).
+- `lifecycle.Worker` и `lifecycle.Task`: адаптеры блокирующей функции `func(ctx) error` в `Component`.
+- `lifecycle.ErrUnfinished` (задачи не сделаны к выходу `Run`) и `lifecycle.ErrWorkerReturned` (`Worker` вернул `nil` до `Stop`).
+- `lifecycle.ServicePreset()` и `lifecycle.WorkerPreset()`: именованные наборы времён для сервиса и для воркера или задачи. Умолчания `New` не изменились.
+
+### Изменено
+
+- **Ломающее: умолчания конфигов — в коде, а не в тегах.** Из `buildinfo.Config` и `logx.Config` убраны `envDefault` и `,required`. Нулевое значение поля означает значение по умолчанию: пустую `Environment` заменяет `"local"` в `buildinfo.New`, пустой `Format` — json в `logx.New` (без предупреждения). `buildinfo.Config.Validate` требует только `Name` и называет поле: `buildinfo: Name is required`; `logx.Config.Validate` принимает пустой `Format`.
+- `config.Load`: ошибки вложенных структур содержат путь поля и, если есть префикс переменных, пометку `(env APP_LOG_*)`.
+- Тексты ошибок и сообщений в логе — не контракт; контракт — экспортированные сторожевые ошибки и ошибки, обёрнутые через `%w` (`errors.Is`, `errors.As`).
+
+### Что сделать руками
+
+Потребителям конфигов `core`:
+
+1. **Действующие значения читайте у построенного объекта, а не в `Config`.** После `config.Load` без `SERVICE_ENV` поле `cfg.Service.Environment` теперь `""`, а не `"local"`; без `LOG_FORMAT` поле `cfg.Log.Format` — `""`, а не `"json"`. Код, который читает `cfg.Service.Environment`, перевести на `buildinfo.New(cfg.Service).Environment`.
+2. **Проверки текста ошибок `buildinfo` и `logx` убрать:** достаточно `err != nil`. Ошибка о пустом имени сервиса теперь `Service: buildinfo: Name is required`, а не сообщение `env` о `SERVICE_NAME`.
+3. **Конфиг, заполненный не через `config.Load`** (файл, флаги, тест), проверяйте `config.Validate(&cfg)`: без неё вложенные `Validate` не вызываются.
+4. Теги `envDefault` и `required` в конфигах самого сервиса продолжают работать: правило касается библиотек.
+
 ## [0.2.1] - 2026-12-18
 
 ### Исправлено
@@ -111,7 +136,8 @@
   - Инструменты в `tools/go.mod`, Renovate ([ADR 0005](docs/adr/0005-dependency-updates.md)).
   - `internal/archtest` проверяет направление импортов и путь gRPC.
 
-[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/a1exv1/go-platform-core/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/a1exv1/go-platform-core/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/a1exv1/go-platform-core/releases/tag/v0.2.0
 [0.1.0]: https://gitlab.com/platform-go/core/-/tags/v0.1.0

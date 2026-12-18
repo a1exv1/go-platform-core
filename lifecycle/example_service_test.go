@@ -2,17 +2,14 @@ package lifecycle_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/a1exv1/go-platform-core/buildinfo"
 	"github.com/a1exv1/go-platform-core/config"
 	"github.com/a1exv1/go-platform-core/health"
 	"github.com/a1exv1/go-platform-core/lifecycle"
 	"github.com/a1exv1/go-platform-core/logx"
-	"github.com/a1exv1/go-platform-core/otelx"
 )
 
 // serviceConfig — корневой конфиг сервиса из пакетов core. config.Load сам
@@ -21,28 +18,18 @@ import (
 type serviceConfig struct {
 	Service buildinfo.Config
 	Log     logx.Config
-	OTel    otelx.Config // OTEL_* без префикса
 }
 
-// run повторяет run() из main сервиса. В main ctx даёт lifecycle.NotifyContext.
-func run(ctx context.Context, env map[string]string) (err error) {
+// run повторяет run() из main сервиса без модулей технологий: телеметрия
+// (go-platform-otelx), HTTP и БД подключаются так же, компонентами и defer.
+// В main ctx даёт lifecycle.NotifyContext.
+func run(ctx context.Context, env map[string]string) error {
 	cfg, err := config.Load[serviceConfig](config.WithEnvironment(env))
 	if err != nil {
 		return err
 	}
 	info := buildinfo.New(cfg.Service)
 	log := logx.New(cfg.Log, info, logx.WithWriter(io.Discard))
-
-	tel, err := otelx.Setup(ctx, cfg.OTel, info, otelx.WithLogger(log))
-	if err != nil {
-		return err
-	}
-	// Телеметрия — не компонент App: сбрасывается даже при ошибке до Run.
-	defer func() {
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		err = errors.Join(err, tel.Shutdown(sctx))
-	}()
 
 	hl := health.New(health.WithLogger(log))
 	ctx, stop := context.WithCancel(ctx) // вместо сигнала
@@ -67,11 +54,7 @@ func run(ctx context.Context, env map[string]string) (err error) {
 }
 
 func Example_service() {
-	err := run(context.Background(), map[string]string{
-		"SERVICE_NAME":          "demo",
-		"OTEL_TRACES_EXPORTER":  "none",
-		"OTEL_METRICS_EXPORTER": "prometheus",
-	})
+	err := run(context.Background(), map[string]string{"SERVICE_NAME": "demo"})
 	fmt.Println("run:", err)
 	// Output:
 	// ready: true

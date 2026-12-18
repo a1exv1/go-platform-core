@@ -2,6 +2,8 @@
 
 Статус: принято (по итогам разбора пакета с пользователем) · 2026-12-17
 
+**Перенесено** в [go-platform-otelx](https://github.com/a1exv1/go-platform-otelx/blob/main/docs/adr/0003-archtest-grpc-exporters.md) как ADR 0003 вместе с пакетом `otelx` ([ADR 0014](0014-otelx-extracted-to-own-module.md)). Текст ниже — история `core` v0.1.0, в `core` решение больше не действует.
+
 Уточняет [ADR 0002](0002-grpc-via-otlptracehttp.md).
 
 ## Контекст

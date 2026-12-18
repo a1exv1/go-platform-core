@@ -4,11 +4,22 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+Первая версия под путём `github.com/a1exv1/go-platform-core`. Ядро без технологий: пакет `otelx` вынесен в отдельный модуль ([ADR 0014](docs/adr/0014-otelx-extracted-to-own-module.md)).
+
+### Удалено
+
+- **Ломающее: пакет `otelx`.** Он перенесён без изменений API в модуль [go-platform-otelx](https://github.com/a1exv1/go-platform-otelx) (`v0.1.0`, путь импорта `github.com/a1exv1/go-platform-otelx`). Прямые требования `go.mod` ядра — только `github.com/caarlos0/env/v11` и `go.opentelemetry.io/otel/trace`: OTel SDK, экспортёры, Prometheus-клиент, gRPC и protobuf больше не становятся минимальными версиями для потребителей `core`.
+- Пример полного сервиса с телеметрией (`lifecycle/example_app_test.go`) перенесён в `go-platform-otelx`. Вместо него — `Example_service` без телеметрии в `lifecycle/example_service_test.go`.
+- Правило depguard `local-otelx`. ADR 0002, 0010 и 0011 перенесены в `go-platform-otelx` и остаются здесь как история.
+
 ### Изменено
 
 - **Ломающее: путь модуля `gitlab.com/platform-go/core` → `github.com/a1exv1/go-platform-core`.** Репозиторий переехал на публичный GitHub. API пакетов не менялся. Старый путь больше не обновляется: `v0.1.0` остаётся последней версией под ним, первая версия под новым путём — `v0.2.0`.
 - CI и задачи разработки — общие из [go-platform-ci](https://github.com/a1exv1/go-platform-ci) `v0.3.0`: `.github/workflows/ci.yml` и `release.yml` вызывают его reusable workflow, `Taskfile.yml` подключает его `taskfiles/go.yml`. `.gitlab-ci.yml`, `tools/go.mod` и закоммиченный `.golangci.yml` удалены: версии инструментов живут в go-platform-ci, `.golangci.yml` собирается из эталона и `.golangci.local.yml`. `renovate.json` — пресет `library`. [ADR 0013](docs/adr/0013-shared-ci-go-platform-ci.md).
 - Выпуск — workflow `release` по кнопке: тег и GitHub Release создаются только после проверок.
+- `internal/archtest` проверяет граф пакетов ядра вместе с тестами и граф модулей (`go list -m all`): нет gRPC, protobuf, OTel SDK, экспортёров, `contrib`, Prometheus-клиента и модулей платформы, а модули графа совпадают с разрешённым списком. Исключение для gRPC убрано. Если пакета ядра нет, тест падает.
 
 ### Добавлено
 
@@ -31,7 +42,17 @@
 2. Заменить путь в `-ldflags` сборки образа: `-X github.com/a1exv1/go-platform-core/buildinfo.version=…` и `.commit=…`. Со старым путём линкер молча ничего не подставит, и версия будет `(devel)`.
 3. Заменить путь в конфигурации линтеров (depguard, `goimports.local-prefixes`) и в archtest, если он там упомянут.
 4. Если `GOPRIVATE`/`GONOSUMDB` и `.netrc` были нужны только ради `gitlab.com/platform-go/*` — убрать: новый модуль публичный и идёт через `proxy.golang.org` и `sum.golang.org`.
-5. Для Go старый и новый пути — разные модули. Если в графе сервиса остался кто-то со старым путём (например, `httpserver` или `pg` старой версии), пакеты `core` окажутся в сборке дважды, а типы из них будут несовместимы. Переводить нужно весь граф: сначала библиотеки, затем сервисы. Проверка: `go list -m all | grep gitlab.com/platform-go/core` ничего не выводит.
+5. Если сервис использует `otelx` — подключить новый модуль и заменить импорт:
+
+   ```sh
+   grep -rl 'github.com/a1exv1/go-platform-core/otelx' --include='*.go' . | xargs sed -i.bak 's#github.com/a1exv1/go-platform-core/otelx#github.com/a1exv1/go-platform-otelx#g'
+   find . -name '*.go.bak' -delete
+   go get github.com/a1exv1/go-platform-otelx@v0.1.0
+   go mod tidy
+   ```
+
+   Имя пакета (`otelx`), API и переменные `OTEL_*` не изменились. Правила depguard, разрешавшие `.../go-platform-core/otelx`, заменить на `github.com/a1exv1/go-platform-otelx`.
+6. Для Go старый и новый пути — разные модули. Если в графе сервиса остался кто-то со старым путём (например, `httpserver` или `pg` старой версии), пакеты `core` окажутся в сборке дважды, а типы из них будут несовместимы. Переводить нужно весь граф: сначала библиотеки, затем сервисы. Проверка: `go list -m all | grep gitlab.com/platform-go/core` ничего не выводит.
 
 ## [0.1.0] - 2026-12-17
 
@@ -84,5 +105,6 @@
   - Инструменты в `tools/go.mod`, Renovate ([ADR 0005](docs/adr/0005-dependency-updates.md)).
   - `internal/archtest` проверяет направление импортов и путь gRPC.
 
-[Unreleased]: https://github.com/a1exv1/go-platform-core/commits/main
+[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/a1exv1/go-platform-core/releases/tag/v0.2.0
 [0.1.0]: https://gitlab.com/platform-go/core/-/tags/v0.1.0

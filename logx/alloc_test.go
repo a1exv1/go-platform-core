@@ -6,7 +6,7 @@ import (
 	"io"
 	"testing"
 
-	"gitlab.com/platform-go/core/logx"
+	"github.com/a1exv1/go-platform-core/logx"
 )
 
 // Без групп и без корреляции в ctx обёртка не должна стоить аллокаций:

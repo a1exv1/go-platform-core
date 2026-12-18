@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/platform-go/core/logx"
+	"github.com/a1exv1/go-platform-core/logx"
 )
 
 // LOG_SOURCE=true указывает на вызывающего, а не на обёртку logx.

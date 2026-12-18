@@ -1,10 +1,9 @@
 .scratch/
 .superpowers/
 .bin/
-.go/
-.go-build/
-.golangci-cache/
-coverage.out
+.task/
+.golangci.yml
+.ci-out/
 go.work
 go.work.sum
 CLAUDE.local.md

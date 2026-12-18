@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	"gitlab.com/platform-go/core/buildinfo"
-	"gitlab.com/platform-go/core/logx"
+	"github.com/a1exv1/go-platform-core/buildinfo"
+	"github.com/a1exv1/go-platform-core/logx"
 )
 
 func ExampleNew() {

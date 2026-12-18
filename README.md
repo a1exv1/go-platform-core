@@ -1,6 +1,6 @@
-# platform-go/core
+# go-platform-core
 
-Базовая библиотека для Go-микросервисов платформы `platform-go`. Даёт то, что нужно каждому сервису независимо от транспорта и хранилища: запуск и корректную остановку, конфигурацию из окружения, логирование, телеметрию и health-пробы для Kubernetes. Фреймворка и DI-контейнера нет: сервис собирается в `main` вручную, порядок запуска и остановки виден в коде.
+Базовая библиотека для Go-микросервисов платформы `go-platform`. Даёт то, что нужно каждому сервису независимо от транспорта и хранилища: запуск и корректную остановку, конфигурацию из окружения, логирование, телеметрию и health-пробы для Kubernetes. Фреймворка и DI-контейнера нет: сервис собирается в `main` вручную, порядок запуска и остановки виден в коде.
 
 | Пакет | Назначение |
 |---|---|
@@ -16,7 +16,7 @@
 ## Установка
 
 ```sh
-go get gitlab.com/platform-go/core@latest
+go get github.com/a1exv1/go-platform-core@latest
 ```
 
 Требуется Go 1.26 или новее.
@@ -87,7 +87,7 @@ func run(ctx context.Context) (err error) {
 
 ## Требования к сервису и чарту
 
-- **Версия в образе.** В Docker-сборке `.git` обычно исключён, поэтому Dockerfile передаёт `-ldflags "-X gitlab.com/platform-go/core/buildinfo.version=... -X gitlab.com/platform-go/core/buildinfo.commit=..."`.
+- **Версия в образе.** В Docker-сборке `.git` обычно исключён, поэтому Dockerfile передаёт `-ldflags "-X github.com/a1exv1/go-platform-core/buildinfo.version=... -X github.com/a1exv1/go-platform-core/buildinfo.commit=..."`.
 - **Остановка.** `terminationGracePeriodSeconds` ≥ `DrainDelay` + `ShutdownTimeout` + сброс телеметрии + запас = 10 + 20 + 5 + 5 = **40s** для значений по умолчанию. `preStop` не нужен: пауза drain внутри приложения. Если общий бюджет `Stop` исчерпан, каждый следующий компонент всё равно получает до 1s: в худшем случае остановка длится на (N−1)s дольше `ShutdownTimeout` (N — число компонентов), запас должен это покрывать. При остановке из-за отказа компонента паузы drain нет.
 - **Запуск.** `startupProbe.failureThreshold × periodSeconds` > `StartTimeout` (30s по умолчанию).
 - **Таймауты проб.** `timeoutSeconds` пробы > самого длинного `health.WithTimeout` её проверок (по умолчанию 800ms, поэтому подходит `timeoutSeconds: 1` по умолчанию).
@@ -99,15 +99,21 @@ func run(ctx context.Context) (err error) {
 
 ## Разработка
 
+Нужен [Task](https://taskfile.dev) v3.55.0 или новее (без установки: `go run github.com/go-task/task/v3/cmd/task@v3.55.0 <задача>`).
+
 ```sh
-go tool -modfile=tools/go.mod task lint test   # после каждого изменения
-go tool -modfile=tools/go.mod task cover vuln  # перед релизом
-go tool -modfile=tools/go.mod task --list      # все задачи
+task lint test   # после каждого изменения
+task cover vuln  # перед релизом (cover читает .ci-out/coverage.out от test)
+task --list      # все задачи
 ```
 
-Инструменты разработки закреплены в отдельном модуле `tools/go.mod`, поэтому в `go.mod` библиотеки их нет. golangci-lint ставится бинарником: `task lint` скачивает в `.bin/` версию из `GOLANGCI_LINT_VERSION` в `Taskfile.yml`, ту же, что в CI.
+Общие задачи, версии инструментов и эталон конфига golangci-lint живут в [go-platform-ci](https://github.com/a1exv1/go-platform-ci): `Taskfile.yml` подключает его `taskfiles/go.yml` по тегу, CI вызывает его reusable workflow той же версии. При первом запуске Task спросит, доверять ли удалённому Taskfile; затем он берётся из кеша `.task/` (`task --offline` — без сети). `.golangci.yml` собирается задачей `lint-config` из эталона и [.golangci.local.yml](.golangci.local.yml) (правила направления импортов `core`) и не коммитится. Решение — [ADR 0013](docs/adr/0013-shared-ci-go-platform-ci.md).
 
-Renovate обновляет только CI и `tools/go.mod`, а в `go.mod` открывает только MR `[SECURITY]` для уязвимых прямых зависимостей. Остальные зависимости библиотеки поднимаются вручную (`task deps-outdated`, затем `go get <модуль>@<версия>` и `task tidy`), потому что каждая версия в `go.mod` становится минимальной для всех сервисов. Подробности — [ADR 0005](docs/adr/0005-dependency-updates.md).
+Renovate (пресет `library` из go-platform-ci) обновляет версию go-platform-ci, а в `go.mod` открывает только PR `[SECURITY]` для уязвимых прямых зависимостей. Остальные зависимости библиотеки поднимаются вручную (`task deps-outdated`, затем `go get <модуль>@<версия>` и `task tidy`), потому что каждая версия в `go.mod` становится минимальной для всех сервисов. Подробности — [ADR 0005](docs/adr/0005-dependency-updates.md).
+
+## Выпуск
+
+Раздел `## [X.Y.Z] - <дата UTC>` и ссылки внизу `CHANGELOG.md` попадают в `main` через PR; когда CI на этом коммите зелёный, выпуск запускается кнопкой: Actions → `release` → Run workflow на `main` с `version: vX.Y.Z`. Тег и GitHub Release создаёт только этот workflow.
 
 ## Документы
 

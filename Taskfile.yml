@@ -1,74 +1,14 @@
-# Задачи разработки. Запуск без установки: go tool -modfile=tools/go.mod task <задача>.
+# Задачи разработки. Общие задачи (lint, test, vuln, tidy, …) приходят из go-platform-ci;
+# версия ?ref= совпадает с версией workflow в .github/workflows/ci.yml.
+# Список задач: task --list.
 version: "3"
 
-vars:
-  TOOL: go tool -modfile=tools/go.mod
-  # Единственный источник версии golangci-lint для разработчика. CI сверяет с ней тег образа,
-  # Renovate обновляет её и образ одним MR (группа golangci-lint).
-  GOLANGCI_LINT_VERSION: "v2.16.0" # renovate: datasource=docker depName=golangci/golangci-lint
+includes:
+  go:
+    taskfile: https://github.com/a1exv1/go-platform-ci.git//taskfiles/go.yml?ref=v0.3.0
+    flatten: true
 
 tasks:
-  lint-install:
-    desc: Ставит golangci-lint {{.GOLANGCI_LINT_VERSION}} в ./.bin официальным скриптом
-    status:
-      - test "$(.bin/golangci-lint version --short 2>/dev/null)" = "{{trimPrefix "v" .GOLANGCI_LINT_VERSION}}"
-    cmds:
-      - curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b .bin {{.GOLANGCI_LINT_VERSION}}
-
-  lint:
-    desc: Линтеры и форматтеры той же версии golangci-lint, что в CI
-    deps: [lint-install]
-    cmds:
-      - .bin/golangci-lint run ./...
-
-  test:
-    desc: Юнит-тесты с -race
-    cmds:
-      - "{{.TOOL}} gotestsum --format pkgname -- -race -count=1 ./..."
-
-  test-integration:
-    desc: Интеграционные тесты (тег integration)
-    cmds:
-      - "{{.TOOL}} gotestsum --format pkgname -- -race -count=1 -tags integration ./..."
-
-  cover:
-    desc: Покрытие строк
-    cmds:
-      - go test -race -count=1 -coverprofile=coverage.out ./...
-      - go tool cover -func=coverage.out
-
-  # Команды vuln, tidy-check и test-integration продублированы в .gitlab-ci.yml
-  # (CI не вызывает task ради скорости). Меняйте их в обоих файлах вместе.
-  vuln:
-    desc: Уязвимости в достижимом коде библиотеки и в инструментах (код 3 при находке)
-    cmds:
-      - "{{.TOOL}} govulncheck ./..."
-      - go -C tools tool govulncheck tool
-
-  tidy:
-    desc: Привести в порядок go.mod/go.sum библиотеки и tools
-    cmds:
-      - go mod tidy
-      - go -C tools mod tidy
-
-  tidy-check:
-    desc: Проверить, что tidy ничего не меняет (как в CI)
-    cmds:
-      - go mod tidy -diff
-      - go -C tools mod tidy -diff
-
-  deps-outdated:
-    desc: Какие зависимости библиотеки и инструментов можно обновить
-    cmds:
-      - go list -m -u all | grep '\[' || true
-      - go -C tools list -m -u all | grep '\[' || true
-
-  tools-update:
-    desc: Обновить инструменты разработки до последних версий (их зависимости изолированы в tools/go.mod)
-    cmds:
-      - go -C tools get tool
-      - go -C tools mod tidy
-
   generate:
     desc: Кодогенерация
     cmds:

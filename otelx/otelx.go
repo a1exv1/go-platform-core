@@ -17,7 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
-	"gitlab.com/platform-go/core/buildinfo"
+	"github.com/a1exv1/go-platform-core/buildinfo"
 )
 
 // Telemetry — настроенные провайдеры OTel.

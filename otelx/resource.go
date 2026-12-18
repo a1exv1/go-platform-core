@@ -10,7 +10,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 
-	"gitlab.com/platform-go/core/buildinfo"
+	"github.com/a1exv1/go-platform-core/buildinfo"
 )
 
 // newResource собирает resource без resource.Default(): schema URL един

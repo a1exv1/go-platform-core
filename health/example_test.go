@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"gitlab.com/platform-go/core/health"
+	"github.com/a1exv1/go-platform-core/health"
 )
 
 func ExampleHealth() {

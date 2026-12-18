@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/platform-go/core/lifecycle"
+	"github.com/a1exv1/go-platform-core/lifecycle"
 )
 
 // journal — общий журнал событий компонентов и хуков.

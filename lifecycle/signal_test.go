@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"gitlab.com/platform-go/core/lifecycle"
+	"github.com/a1exv1/go-platform-core/lifecycle"
 )
 
 const helperEnv = "LIFECYCLE_SIGNAL_HELPER"

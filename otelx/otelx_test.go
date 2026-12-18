@@ -23,7 +23,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
-	"gitlab.com/platform-go/core/buildinfo"
+	"github.com/a1exv1/go-platform-core/buildinfo"
 )
 
 // Тесты меняют глобальное состояние OTel и окружение: без t.Parallel.

@@ -2,6 +2,8 @@
 
 Статус: принято пользователем · 2026-12-16
 
+**Перенесено** в [go-platform-otelx](https://github.com/a1exv1/go-platform-otelx/blob/main/docs/adr/0001-grpc-via-otlptracehttp.md) как ADR 0001 вместе с пакетом `otelx` ([ADR 0014](0014-otelx-extracted-to-own-module.md)). Текст ниже — история `core` v0.1.0, в `core` решение больше не действует.
+
 ## Контекст
 
 Спецификация (раздел «Анти-цели») и соглашения (раздел «Зависимости») запрещают `google.golang.org/grpc` в библиотеках, в том числе транзитивно.

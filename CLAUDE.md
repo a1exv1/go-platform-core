@@ -1,11 +1,11 @@
 # CLAUDE.md — go-platform-core
 
-`github.com/a1exv1/go-platform-core` — базовая библиотека платформы: lifecycle, config, buildinfo, logx, otelx, health. Это контракт для остальных библиотек (`go-platform-httpserver`, `go-platform-pg`) и для шаблона сервисов `go-platform-template`. Хостинг — публичный GitHub. Общение и документы — на русском.
+`github.com/a1exv1/go-platform-core` — ядро платформы: lifecycle, config, buildinfo, logx, health. Технологий (транспорта, БД, SDK телеметрии) в нём нет ([ADR 0014](docs/adr/0014-otelx-extracted-to-own-module.md)). Это контракт для модулей технологий (`go-platform-otelx`, `go-platform-httpserver`, `go-platform-pg`) и для шаблона сервисов `go-platform-template`. Хостинг — публичный GitHub. Общение и документы — на русском.
 
 ## Обязательно к прочтению
 
 1. [Соглашения платформы](https://github.com/a1exv1/go-platform-template/blob/main/docs/platform/conventions.md) — оригинал в репозитории `go-platform-template`, копий в библиотеках нет. Особенно разделы «Проверяй, а не верь» и «Архитектура библиотек».
-2. [docs/superpowers/specs/2026-12-16-platform-core-design.md](docs/superpowers/specs/2026-12-16-platform-core-design.md) — утверждённый дизайн этой библиотеки.
+2. [docs/superpowers/specs/2026-12-16-platform-core-design.md](docs/superpowers/specs/2026-12-16-platform-core-design.md) — утверждённый дизайн этой библиотеки. Отступления от него — в `docs/adr/` (вынос `otelx` — ADR 0014).
 
 ## Правила работы
 

@@ -1,6 +1,6 @@
 # go-platform-core
 
-Базовая библиотека для Go-микросервисов платформы `go-platform`. Даёт то, что нужно каждому сервису независимо от транспорта и хранилища: запуск и корректную остановку, конфигурацию из окружения, логирование, телеметрию и health-пробы для Kubernetes. Фреймворка и DI-контейнера нет: сервис собирается в `main` вручную, порядок запуска и остановки виден в коде.
+Базовая библиотека для Go-микросервисов платформы `go-platform`. Даёт то, что нужно каждому сервису независимо от транспорта, хранилища и стека телеметрии: запуск и корректную остановку, конфигурацию из окружения, логирование с корреляцией по трейсам и health-пробы для Kubernetes. Фреймворка и DI-контейнера нет: сервис собирается в `main` вручную, порядок запуска и остановки виден в коде.
 
 | Пакет | Назначение |
 |---|---|
@@ -8,10 +8,15 @@
 | `config` | `Load[T]` из переменных окружения (caarlos0/env), `Validator`, `Secret` |
 | `buildinfo` | имя, версия, коммит и среда сервиса |
 | `logx` | `*slog.Logger` с `service`/`version`/`env`, `trace_id`/`span_id` и атрибутами из ctx |
-| `otelx` | провайдеры трейсов и метрик OTel, Prometheus-хендлер |
 | `health` | пробы `/livez`, `/readyz`, `/startupz` и программный API |
 
-Пакеты используются по отдельности. Направление импортов: `logx` → `buildinfo`, `otelx` → `buildinfo`, остальные пакеты `core` друг от друга не зависят (проверяется depguard и `internal/archtest`).
+Пакеты используются по отдельности. Направление импортов: `logx` → `buildinfo`, остальные пакеты `core` друг от друга не зависят (проверяется depguard и `internal/archtest`).
+
+Это ядро без технологий: внешние зависимости — только `github.com/caarlos0/env/v11` и стабильный API `go.opentelemetry.io/otel/trace` (для `trace_id` в логах). Транспорта, драйверов БД, SDK телеметрии, Prometheus-клиента и gRPC в графе нет ни у пакетов, ни у модуля; это проверяет `internal/archtest` ([ADR 0014](docs/adr/0014-otelx-extracted-to-own-module.md)). Технологии подключаются отдельными модулями платформы:
+
+| Модуль | Назначение |
+|---|---|
+| [go-platform-otelx](https://github.com/a1exv1/go-platform-otelx) | провайдеры трейсов и метрик OTel, Prometheus-хендлер; переменные `OTEL_*` |
 
 ## Установка
 
@@ -33,7 +38,12 @@ func main() {
 	}
 }
 
-func run(ctx context.Context) (err error) {
+type Config struct {
+	Service buildinfo.Config
+	Log     logx.Config
+}
+
+func run(ctx context.Context) error {
 	cfg, err := config.Load[Config]()
 	if err != nil {
 		return err
@@ -42,34 +52,24 @@ func run(ctx context.Context) (err error) {
 	log := logx.New(cfg.Log, info)
 	logx.SetDefault(log)
 
-	tel, err := otelx.Setup(ctx, cfg.OTel, info, otelx.WithLogger(log))
-	if err != nil {
-		return err
-	}
-	defer func() {
-		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		err = errors.Join(err, tel.Shutdown(sctx))
-	}()
-
 	hl := health.New(health.WithLogger(log))
 	app := lifecycle.New(
 		lifecycle.WithLogger(log),
 		lifecycle.OnStarted(hl.MarkStarted),
 		lifecycle.OnShutdown(hl.MarkShuttingDown), // хуки должны возвращаться сразу
 	)
-	// app.Add("debug", debugSrv)    // httpserver: пробы, /metrics (tel.MetricsHandler()), pprof
+	// app.Add("debug", debugSrv)    // httpserver: пробы, pprof
 	// app.Add("postgres", pool, lifecycle.StopTimeout(5*time.Second))
 	// app.Add("http", srv)
 	return app.Run(ctx)
 }
 ```
 
-Компилируемая версия — `Example_service` в [lifecycle/example_app_test.go](lifecycle/example_app_test.go).
+Компилируемая версия — `Example_service` в [lifecycle/example_service_test.go](lifecycle/example_service_test.go). Сборка с телеметрией (`otelx.Setup` и сброс в `defer`) — в README и `Example_service` модуля [go-platform-otelx](https://github.com/a1exv1/go-platform-otelx).
 
 ## Переменные окружения
 
-Имена без префикса; префикс задаёт сервис через `envPrefix`, кроме `OTEL_*`.
+Имена без префикса; префикс задаёт сервис через `envPrefix`.
 
 | Переменная | По умолчанию | Пакет |
 |---|---|---|
@@ -78,24 +78,16 @@ func run(ctx context.Context) (err error) {
 | `LOG_LEVEL` | `info` | logx |
 | `LOG_FORMAT` | `json` (`json` \| `text`) | logx |
 | `LOG_SOURCE` | `false` | logx |
-| `OTEL_SDK_DISABLED` | `false` | otelx |
-| `OTEL_TRACES_EXPORTER` | `otlp` (`otlp` \| `none`) | otelx |
-| `OTEL_METRICS_EXPORTER` | `prometheus` (`prometheus` \| `otlp` \| `none`; стандарт OTel — `otlp`) | otelx |
-| прочие стандартные `OTEL_*` | по спецификации OTel | экспортёры и SDK |
 
-`OTEL_*` никогда не префиксуются. OTLP поддерживается только по `http/protobuf`. Если у сигнала с экспортёром `otlp` итоговый протокол другой (`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`/`..._METRICS_PROTOCOL`, а при пустом — `OTEL_EXPORTER_OTLP_PROTOCOL`), `otelx.Config.Validate` возвращает ошибку уже при `config.Load`. При `OTEL_TRACES_EXPORTER=none` спаны по умолчанию не записываются, `trace_id` в логах остаётся. Локально без коллектора задавайте `OTEL_TRACES_EXPORTER=none`.
+Переменные `OTEL_*` читает `go-platform-otelx`, их таблица — в его README.
 
 ## Требования к сервису и чарту
 
 - **Версия в образе.** В Docker-сборке `.git` обычно исключён, поэтому Dockerfile передаёт `-ldflags "-X github.com/a1exv1/go-platform-core/buildinfo.version=... -X github.com/a1exv1/go-platform-core/buildinfo.commit=..."`.
-- **Остановка.** `terminationGracePeriodSeconds` ≥ `DrainDelay` + `ShutdownTimeout` + сброс телеметрии + запас = 10 + 20 + 5 + 5 = **40s** для значений по умолчанию. `preStop` не нужен: пауза drain внутри приложения. Если общий бюджет `Stop` исчерпан, каждый следующий компонент всё равно получает до 1s: в худшем случае остановка длится на (N−1)s дольше `ShutdownTimeout` (N — число компонентов), запас должен это покрывать. При остановке из-за отказа компонента паузы drain нет.
+- **Остановка.** `terminationGracePeriodSeconds` ≥ `DrainDelay` + `ShutdownTimeout` + сброс телеметрии (если подключена) + запас = 10 + 20 + 5 + 5 = **40s** для значений по умолчанию. `preStop` не нужен: пауза drain внутри приложения. Если общий бюджет `Stop` исчерпан, каждый следующий компонент всё равно получает до 1s: в худшем случае остановка длится на (N−1)s дольше `ShutdownTimeout` (N — число компонентов), запас должен это покрывать. При остановке из-за отказа компонента паузы drain нет.
 - **Запуск.** `startupProbe.failureThreshold × periodSeconds` > `StartTimeout` (30s по умолчанию).
 - **Таймауты проб.** `timeoutSeconds` пробы > самого длинного `health.WithTimeout` её проверок (по умолчанию 800ms, поэтому подходит `timeoutSeconds: 1` по умолчанию).
 - **Readiness.** Только локальные условия; внешние зависимости — осознанно или как `health.Optional()`, иначе сбой общей БД выведет из балансировки все поды. Liveness не проверяет внешние зависимости.
-
-## Зависимость от gRPC
-
-`go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp` v1 транзитивно линкует `google.golang.org/grpc`. Это временное исключение из правил платформы ([ADR 0002](docs/adr/0002-grpc-via-otlptracehttp.md)): остальные пакеты `core` от gRPC свободны, а `internal/archtest` не даёт gRPC появиться другим путём.
 
 ## Разработка
 

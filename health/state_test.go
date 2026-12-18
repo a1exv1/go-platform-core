@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -55,4 +56,25 @@ func TestRealFailureLoggedOncePerRun(t *testing.T) {
 			t.Errorf("logs = %q, want one failure record", lines)
 		}
 	})
+}
+
+// Последовательная проба после завершённого запуска начинает новый запуск,
+// а не получает результат предыдущего: иначе восстановление проверки видно
+// с опозданием на одну пробу, и «check recovered» не пишется вовремя.
+func TestSequentialProbesStartNewRun(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int64
+	h := health.New(health.WithLogger(slog.New(slog.DiscardHandler)))
+	h.AddReadiness(health.CheckFunc("db", func(context.Context) error {
+		calls.Add(1)
+		return nil
+	}))
+	h.MarkStarted()
+	for i := range 20000 {
+		before := calls.Load()
+		h.Ready(t.Context())
+		if got := calls.Load() - before; got != 1 {
+			t.Fatalf("проба %d: запусков проверки %d, ожидался 1 (результат прошлого запуска)", i, got)
+		}
+	}
 }

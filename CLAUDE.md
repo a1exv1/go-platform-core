@@ -4,7 +4,7 @@
 
 ## Обязательно к прочтению
 
-1. [docs/platform/conventions.md](docs/platform/conventions.md) — соглашения платформы. Особенно разделы «Проверяй, а не верь» и «Архитектура библиотек». Копия; оригинал лежит в `../template/docs/platform/conventions.md`. Если копии расходятся, прав оригинал.
+1. [Соглашения платформы](https://github.com/a1exv1/go-platform-template/blob/main/docs/platform/conventions.md) — оригинал в репозитории `go-platform-template`, копий в библиотеках нет. Особенно разделы «Проверяй, а не верь» и «Архитектура библиотек».
 2. [docs/superpowers/specs/2026-12-16-platform-core-design.md](docs/superpowers/specs/2026-12-16-platform-core-design.md) — утверждённый дизайн этой библиотеки.
 
 ## Правила работы

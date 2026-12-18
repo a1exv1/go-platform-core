@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-18
+
 ### Исправлено
 
 - `health`: проба, пришедшая сразу после ответа предыдущей, могла получить результат уже завершённого запуска проверки без нового вызова. Из-за этого восстановление проверки и запись `health: check recovered` запаздывали на одну пробу. Теперь последовательная проба всегда начинает новый запуск; одновременные пробы по-прежнему делят один. [ADR 0015](docs/adr/0015-health-sequential-probe-new-run.md).
@@ -109,6 +111,7 @@
   - Инструменты в `tools/go.mod`, Renovate ([ADR 0005](docs/adr/0005-dependency-updates.md)).
   - `internal/archtest` проверяет направление импортов и путь gRPC.
 
-[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/a1exv1/go-platform-core/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/a1exv1/go-platform-core/releases/tag/v0.2.0
 [0.1.0]: https://gitlab.com/platform-go/core/-/tags/v0.1.0

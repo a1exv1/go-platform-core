@@ -79,6 +79,32 @@ func OnShutdown(fn func()) Option {
 	return func(o *options) { o.onShutdown = append(o.onShutdown, fn) }
 }
 
+// ServicePreset — значения для HTTP/RPC-сервиса за балансировщиком:
+// StartTimeout 30s, DrainDelay 10s, ShutdownTimeout 20s. Они совпадают с
+// умолчаниями [New]; пресет делает выбор явным в main.
+//
+// Пресет — обычная Option и применяется по порядку: опция после пресета
+// перекрывает его значение, пресет после опции — значение опции.
+func ServicePreset() Option {
+	return func(o *options) {
+		o.startTimeout = defaultStartTimeout
+		o.drainDelay = defaultDrainDelay
+		o.shutdownTimeout = defaultShutdownTimeout
+	}
+}
+
+// WorkerPreset подходит и для воркеров (консьюмер очереди, [Worker]), и для
+// приложений-задач ([Task]). Пауза drain нулевая: балансировщика, которому
+// нужно время на снятие endpoint, нет. Остальное — как у [ServicePreset].
+//
+// Порядок применения — как у [ServicePreset].
+func WorkerPreset() Option {
+	return func(o *options) {
+		ServicePreset()(o)
+		o.drainDelay = 0
+	}
+}
+
 // AddOption настраивает компонент в App.Add.
 type AddOption func(*component)
 

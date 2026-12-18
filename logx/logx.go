@@ -12,9 +12,10 @@ const (
 	formatText = "text"
 )
 
-// New создаёт логгер. Неизвестный Format трактуется как json, и первой
-// записью логгер предупреждает об этом; проверяйте конфиг через
-// [Config.Validate] при загрузке (config.Load делает это сам).
+// New создаёт логгер. Пустой Format — json. Неизвестный Format тоже
+// трактуется как json, и первой записью логгер предупреждает об этом;
+// проверяйте конфиг через [Config.Validate] при загрузке (config.Load и
+// config.Validate делают это сами).
 func New(cfg Config, info buildinfo.Info, opts ...Option) *slog.Logger {
 	o := options{writer: os.Stdout}
 	for _, opt := range opts {
@@ -49,7 +50,7 @@ func New(cfg Config, info buildinfo.Info, opts ...Option) *slog.Logger {
 	}
 	l := slog.New(h)
 	if cfg.Validate() != nil {
-		l.Warn("logx: unknown LOG_FORMAT, writing json", slog.String("format", cfg.Format))
+		l.Warn("logx: unknown Format, writing json", slog.String("format", cfg.Format))
 	}
 	return l
 }

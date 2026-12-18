@@ -2,22 +2,26 @@ package buildinfo
 
 import "errors"
 
-// Config — имя и среда сервиса из окружения.
+// defaultEnvironment — среда, если Environment пуста.
+const defaultEnvironment = "local"
+
+// Config — имя и среда сервиса.
+//
+// Нулевое значение поля означает значение по умолчанию: его подставляет
+// [New]. Действующие значения читайте в [Info], а не в Config.
 type Config struct {
-	// Name — имя сервиса, источник правды для service.name в логах и телеметрии.
-	Name string `env:"SERVICE_NAME,required"`
+	// Name — имя сервиса, источник правды для service.name в логах и
+	// телеметрии. Обязательно.
+	Name string `env:"SERVICE_NAME"`
 	// Environment — среда развёртывания: local, dev, prod и т. п.
-	Environment string `env:"SERVICE_ENV" envDefault:"local"`
+	// Пусто — "local".
+	Environment string `env:"SERVICE_ENV"`
 }
 
-// Validate проверяет, что имя и среда заданы.
+// Validate проверяет, что имя задано.
 func (c Config) Validate() error {
-	var errs []error
 	if c.Name == "" {
-		errs = append(errs, errors.New("buildinfo: SERVICE_NAME is empty"))
+		return errors.New("buildinfo: Name is required")
 	}
-	if c.Environment == "" {
-		errs = append(errs, errors.New("buildinfo: SERVICE_ENV is empty"))
-	}
-	return errors.Join(errs...)
+	return nil
 }

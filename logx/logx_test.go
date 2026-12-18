@@ -182,13 +182,26 @@ func TestUnknownFormatWarns(t *testing.T) {
 	t.Parallel()
 	l, buf := newJSON(t, logx.Config{Format: "yaml"})
 	first := decode(t, bytes.NewBuffer(bytes.SplitN(buf.Bytes(), []byte("\n"), 2)[0]))
-	if first["level"] != "WARN" || !strings.Contains(first["msg"].(string), "LOG_FORMAT") {
-		t.Errorf("first record = %v, want WARN about LOG_FORMAT", first)
+	if first["level"] != "WARN" || !strings.Contains(first["msg"].(string), "Format") {
+		t.Errorf("first record = %v, want WARN about Format", first)
 	}
 	buf.Reset()
 	l.InfoContext(t.Context(), "m")
 	if decode(t, buf)["msg"] != "m" {
 		t.Error("logger with unknown format must still write JSON")
+	}
+}
+
+func TestNewEmptyFormatNoWarning(t *testing.T) {
+	t.Parallel()
+	buf := new(bytes.Buffer)
+	l := logx.New(logx.Config{}, info, logx.WithWriter(buf))
+	if buf.Len() != 0 {
+		t.Fatalf("empty Format must not warn: %q", buf)
+	}
+	l.InfoContext(t.Context(), "m")
+	if decode(t, buf)["msg"] != "m" {
+		t.Error("empty Format must write JSON")
 	}
 }
 
@@ -213,10 +226,10 @@ func TestLevel(t *testing.T) {
 
 func TestConfigValidate(t *testing.T) {
 	t.Parallel()
-	if err := (logx.Config{Format: "yaml"}).Validate(); err == nil || !strings.Contains(err.Error(), "LOG_FORMAT") {
+	if err := (logx.Config{Format: "yaml"}).Validate(); err == nil || !strings.Contains(err.Error(), "Format") {
 		t.Errorf("Validate() = %v", err)
 	}
-	for _, f := range []string{"json", "text"} {
+	for _, f := range []string{"", "json", "text"} {
 		if err := (logx.Config{Format: f}).Validate(); err != nil {
 			t.Errorf("Validate(%s) = %v", f, err)
 		}

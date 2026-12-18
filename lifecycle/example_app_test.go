@@ -7,12 +7,12 @@ import (
 	"io"
 	"time"
 
-	"gitlab.com/platform-go/core/buildinfo"
-	"gitlab.com/platform-go/core/config"
-	"gitlab.com/platform-go/core/health"
-	"gitlab.com/platform-go/core/lifecycle"
-	"gitlab.com/platform-go/core/logx"
-	"gitlab.com/platform-go/core/otelx"
+	"github.com/a1exv1/go-platform-core/buildinfo"
+	"github.com/a1exv1/go-platform-core/config"
+	"github.com/a1exv1/go-platform-core/health"
+	"github.com/a1exv1/go-platform-core/lifecycle"
+	"github.com/a1exv1/go-platform-core/logx"
+	"github.com/a1exv1/go-platform-core/otelx"
 )
 
 // serviceConfig — корневой конфиг сервиса из пакетов core. config.Load сам

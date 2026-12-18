@@ -3,7 +3,7 @@ package buildinfo_test
 import (
 	"fmt"
 
-	"gitlab.com/platform-go/core/buildinfo"
+	"github.com/a1exv1/go-platform-core/buildinfo"
 )
 
 func ExampleNew() {

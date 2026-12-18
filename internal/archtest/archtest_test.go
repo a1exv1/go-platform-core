@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-const module = "gitlab.com/platform-go/core"
+const module = "github.com/a1exv1/go-platform-core"
 
 // allowedCore — какие пакеты core может (транзитивно) импортировать пакет.
 // Пакеты, которых нет в таблице, не должны импортировать пакеты core.

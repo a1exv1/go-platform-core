@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"gitlab.com/platform-go/core/health"
+	"github.com/a1exv1/go-platform-core/health"
 )
 
 func TestWithTimeoutNonPositivePanics(t *testing.T) {

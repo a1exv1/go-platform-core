@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"time"
 
-	"gitlab.com/platform-go/core/buildinfo"
-	"gitlab.com/platform-go/core/otelx"
+	"github.com/a1exv1/go-platform-core/buildinfo"
+	"github.com/a1exv1/go-platform-core/otelx"
 )
 
 func ExampleSetup() {

@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gitlab.com/platform-go/core/health"
+	"github.com/a1exv1/go-platform-core/health"
 )
 
 // Дедлайн конкретного вызывающего не должен менять состояние проверки:

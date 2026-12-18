@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/platform-go/core/config"
+	"github.com/a1exv1/go-platform-core/config"
 )
 
 type withSecret struct {

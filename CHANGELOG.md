@@ -4,6 +4,35 @@
 
 ## [Unreleased]
 
+### Изменено
+
+- **Ломающее: путь модуля `gitlab.com/platform-go/core` → `github.com/a1exv1/go-platform-core`.** Репозиторий переехал на публичный GitHub. API пакетов не менялся. Старый путь больше не обновляется: `v0.1.0` остаётся последней версией под ним, первая версия под новым путём — `v0.2.0`.
+- CI и задачи разработки — общие из [go-platform-ci](https://github.com/a1exv1/go-platform-ci) `v0.3.0`: `.github/workflows/ci.yml` и `release.yml` вызывают его reusable workflow, `Taskfile.yml` подключает его `taskfiles/go.yml`. `.gitlab-ci.yml`, `tools/go.mod` и закоммиченный `.golangci.yml` удалены: версии инструментов живут в go-platform-ci, `.golangci.yml` собирается из эталона и `.golangci.local.yml`. `renovate.json` — пресет `library`. [ADR 0013](docs/adr/0013-shared-ci-go-platform-ci.md).
+- Выпуск — workflow `release` по кнопке: тег и GitHub Release создаются только после проверок.
+
+### Добавлено
+
+- `LICENSE` (MIT).
+
+### Что сделать руками
+
+Потребителям (сервисам, `httpserver`, `pg`, шаблону):
+
+1. Заменить путь модуля во всех импортах и в `go.mod`:
+
+   ```sh
+   grep -rl 'gitlab.com/platform-go/core' --include='*.go' . | xargs sed -i.bak 's#gitlab.com/platform-go/core#github.com/a1exv1/go-platform-core#g'
+   find . -name '*.go.bak' -delete
+   go mod edit -droprequire=gitlab.com/platform-go/core
+   go get github.com/a1exv1/go-platform-core@v0.2.0
+   go mod tidy
+   ```
+
+2. Заменить путь в `-ldflags` сборки образа: `-X github.com/a1exv1/go-platform-core/buildinfo.version=…` и `.commit=…`. Со старым путём линкер молча ничего не подставит, и версия будет `(devel)`.
+3. Заменить путь в конфигурации линтеров (depguard, `goimports.local-prefixes`) и в archtest, если он там упомянут.
+4. Если `GOPRIVATE`/`GONOSUMDB` и `.netrc` были нужны только ради `gitlab.com/platform-go/*` — убрать: новый модуль публичный и идёт через `proxy.golang.org` и `sum.golang.org`.
+5. Для Go старый и новый пути — разные модули. Если в графе сервиса остался кто-то со старым путём (например, `httpserver` или `pg` старой версии), пакеты `core` окажутся в сборке дважды, а типы из них будут несовместимы. Переводить нужно весь граф: сначала библиотеки, затем сервисы. Проверка: `go list -m all | grep gitlab.com/platform-go/core` ничего не выводит.
+
 ## [0.1.0] - 2026-12-17
 
 Первый выпуск. Дата раздела должна совпадать с днём тега `v0.1.0`.
@@ -55,5 +84,5 @@
   - Инструменты в `tools/go.mod`, Renovate ([ADR 0005](docs/adr/0005-dependency-updates.md)).
   - `internal/archtest` проверяет направление импортов и путь gRPC.
 
-[Unreleased]: https://gitlab.com/platform-go/core/-/compare/v0.1.0...main
+[Unreleased]: https://github.com/a1exv1/go-platform-core/commits/main
 [0.1.0]: https://gitlab.com/platform-go/core/-/tags/v0.1.0

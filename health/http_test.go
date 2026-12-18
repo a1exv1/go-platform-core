@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"gitlab.com/platform-go/core/health"
+	"github.com/a1exv1/go-platform-core/health"
 )
 
 func get(t *testing.T, h http.Handler, target string) (int, string, http.Header) {

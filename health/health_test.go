@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gitlab.com/platform-go/core/health"
+	"github.com/a1exv1/go-platform-core/health"
 )
 
 var errBoom = errors.New("boom")

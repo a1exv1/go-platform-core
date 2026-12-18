@@ -3,8 +3,8 @@
 //
 // Версия и коммит задаются при сборке через ldflags:
 //
-//	go build -ldflags "-X gitlab.com/platform-go/core/buildinfo.version=v1.2.3 \
-//	    -X gitlab.com/platform-go/core/buildinfo.commit=$(git rev-parse HEAD)"
+//	go build -ldflags "-X github.com/a1exv1/go-platform-core/buildinfo.version=v1.2.3 \
+//	    -X github.com/a1exv1/go-platform-core/buildinfo.commit=$(git rev-parse HEAD)"
 //
 // Если ldflags не заданы, значения берутся из [debug.ReadBuildInfo]: версия
 // main-модуля (Go 1.24+ вычисляет её по git-тегу, с суффиксом +dirty для

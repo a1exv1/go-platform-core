@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gitlab.com/platform-go/core/lifecycle"
+	"github.com/a1exv1/go-platform-core/lifecycle"
 )
 
 var errBoom = errors.New("boom")

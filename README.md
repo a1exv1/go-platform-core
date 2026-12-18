@@ -118,6 +118,6 @@ Renovate (пресет `library` из go-platform-ci) обновляет вер�
 ## Документы
 
 - [Спецификация](docs/superpowers/specs/2026-12-16-platform-core-design.md)
-- [Соглашения платформы](docs/platform/conventions.md)
+- [Соглашения платформы](https://github.com/a1exv1/go-platform-template/blob/main/docs/platform/conventions.md) (репозиторий `go-platform-template`)
 - [Решения (ADR)](docs/adr/)
 - [CHANGELOG](CHANGELOG.md)

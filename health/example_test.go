@@ -21,3 +21,22 @@ func ExampleHealth() {
 	// after start: true
 	// shutting down: false
 }
+
+// Транспорт с подпиской на статус (Watch в grpc.health.v1) ждёт канал
+// ShuttingDown и сообщает подписчикам об остановке сразу, без опроса Ready.
+func ExampleHealth_ShuttingDown() {
+	hl := health.New()
+	hl.MarkStarted()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-hl.ShuttingDown()
+		fmt.Println("watch: NOT_SERVING")
+	}()
+
+	hl.MarkShuttingDown() // хук lifecycle.OnShutdown
+	<-done
+	// Output:
+	// watch: NOT_SERVING
+}

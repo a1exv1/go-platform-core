@@ -25,6 +25,12 @@ type Health struct {
 	started      atomic.Bool
 	shuttingDown atomic.Bool
 
+	// shutdownCh закрывается при первом MarkShuttingDown. Создаётся лениво,
+	// чтобы нулевое значение Health не паниковало.
+	shutdownInit  sync.Once
+	shutdownClose sync.Once
+	shutdownCh    chan struct{}
+
 	mu    sync.RWMutex
 	ready []entry
 	live  []entry
@@ -120,8 +126,28 @@ func (h *Health) add(list *[]entry, probe string, c Checker, opts []CheckOption)
 // MarkStarted отмечает, что сервис запущен.
 func (h *Health) MarkStarted() { h.started.Store(true) }
 
-// MarkShuttingDown отмечает начало остановки: readiness сразу становится 503.
-func (h *Health) MarkShuttingDown() { h.shuttingDown.Store(true) }
+// MarkShuttingDown отмечает начало остановки: readiness сразу становится 503,
+// канал [Health.ShuttingDown] закрывается. Повторные и одновременные вызовы
+// безопасны.
+func (h *Health) MarkShuttingDown() {
+	// Флаг ставится до закрытия канала: кто увидел закрытый канал, тот
+	// получает от Ready «не готов».
+	h.shuttingDown.Store(true)
+	h.shutdownClose.Do(func() { close(h.shutdownChan()) })
+}
+
+// ShuttingDown возвращает канал, который закрывается при первом вызове
+// MarkShuttingDown. Канал один на экземпляр Health и доступен сразу после New.
+//
+// Транспорт с подпиской на статус (Watch в grpc.health.v1) ждёт этот канал,
+// а не опрашивает Ready: Ready при каждом вызове заново запускает проверки.
+// К моменту, когда канал виден закрытым, Ready уже отвечает «не готов».
+func (h *Health) ShuttingDown() <-chan struct{} { return h.shutdownChan() }
+
+func (h *Health) shutdownChan() chan struct{} {
+	h.shutdownInit.Do(func() { h.shutdownCh = make(chan struct{}) })
+	return h.shutdownCh
+}
 
 // Started сообщает, вызван ли MarkStarted.
 func (h *Health) Started() bool { return h.started.Load() }

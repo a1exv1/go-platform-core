@@ -5,7 +5,7 @@
 | Пакет | Назначение |
 |---|---|
 | `lifecycle` | `App`, `Component`, `Failer`, `Finisher`: запуск в порядке `Add`, остановка в обратном с паузой drain и бюджетом; адаптеры `Worker` и `Task` для блокирующих функций; пресеты `ServicePreset` и `WorkerPreset`; `NotifyContext` для сигналов |
-| `config` | `Load[T]` из переменных окружения (caarlos0/env), `Validate[T]` для конфига из любого загрузчика, `Validator`, `Secret` |
+| `config` | `Load[T]` из переменных окружения (caarlos0/env) с наборами значений поверх них (`WithValues`), `ReadDir` для каталога секретов, `Validate[T]` для конфига из любого загрузчика, `Validator`, `Secret` |
 | `buildinfo` | имя, версия, коммит и среда сервиса |
 | `logx` | `*slog.Logger` с `service`/`version`/`env`, `trace_id`/`span_id` и атрибутами из ctx |
 | `health` | пробы `/livez`, `/readyz`, `/startupz` и программный API |
@@ -83,6 +83,8 @@ err := app.Run(ctx) // nil — отчёт готов; errors.Is(err, lifecycle.E
 ## Конфиг
 
 Конфиги пакетов — обычные структуры с методом `Validate`. Теги `env` содержат только имена переменных; нулевое значение поля означает значение по умолчанию, его подставляет конструктор (`buildinfo.New`, `logx.New`). Поэтому структура, заполненная своим загрузчиком (файл, флаги, тест) и проверенная `config.Validate(&cfg)`, получает те же умолчания и ошибки, что и через `config.Load`. Действующие значения читайте у построенного объекта (`buildinfo.Info.Environment`), а не в `Config`. Подробнее — [ADR 0016](docs/adr/0016-config-defaults-in-code.md).
+
+Секреты, которые приходят файлами (том секрета Kubernetes, CSI, агент хранилища), читаются в набор и накладываются поверх окружения: `values, err := config.ReadDir(dir)`, затем `config.Load[Config](config.WithValues(values))`. Имя файла — имя переменной. Ошибки разбора `Load` называют переменную, поле и тип, но не значение. Подробнее — [ADR 0018](docs/adr/0018-config-values-over-environment.md).
 
 ## Переменные окружения
 

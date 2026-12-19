@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"reflect"
 	"strings"
@@ -17,24 +18,45 @@ type candidate struct {
 	field  reflect.StructField // поле с исходными тегами env
 }
 
-// withVarNames дополняет ошибки разбора именем переменной окружения:
-// env сообщает только имя поля структуры, а оператору нужна переменная.
-func withVarNames[T any](err error, o options) error {
+// withVarNames дополняет ошибки разбора именем переменной окружения (env
+// сообщает только имя поля структуры, а оператору нужна переменная) и убирает
+// из них значение переменной: оно может быть секретом. Исходные ошибки env со
+// значением в цепочку не входят, чтобы значение не достали через errors.As.
+// values — итоговый набор Load; nil — окружение процесса.
+func withVarNames[T any](err error, prefix string, values map[string]string) error {
 	var agg env.AggregateError
 	if !errors.As(err, &agg) {
 		return err
 	}
-	fields := fieldCandidates(reflect.TypeFor[T](), o.prefix)
+	fields := fieldCandidates(reflect.TypeFor[T](), prefix)
 	errs := make([]error, 0, len(agg.Errors))
 	for _, e := range agg.Errors {
-		if pe, ok := errors.AsType[env.ParseError](e); ok {
-			if keys := guilty(fields[pe.Name], o); len(keys) > 0 {
-				e = fmt.Errorf("%s: %w", strings.Join(keys, " | "), e)
-			}
-		}
-		errs = append(errs, e)
+		errs = append(errs, masked(e, fields, values))
 	}
 	return errors.Join(errs...)
+}
+
+// masked заменяет ошибку env, текст которой содержит значение переменной,
+// ошибкой без значения. Остальные ошибки возвращаются как есть.
+func masked(e error, fields map[string][]candidate, values map[string]string) error {
+	if pe, ok := errors.AsType[env.ParseError](e); ok {
+		msg := fmt.Sprintf("parse error on field %q of type %q", pe.Name, pe.Type)
+		if keys := guilty(fields[pe.Name], values); len(keys) > 0 {
+			msg = strings.Join(keys, " | ") + ": " + msg
+		}
+		return errors.New(msg)
+	}
+	if fe, ok := errors.AsType[env.LoadFileContentError](e); ok {
+		// Имя файла — значение переменной. Оставляем только вид ошибки.
+		msg := fe.Key + ": could not load content of file named by the variable"
+		for _, kind := range []error{fs.ErrNotExist, fs.ErrPermission} {
+			if errors.Is(fe.Err, kind) {
+				return fmt.Errorf("%s: %w", msg, kind)
+			}
+		}
+		return errors.New(msg)
+	}
+	return e
 }
 
 // guilty возвращает переменные, значение которых не разбирается: одно имя поля
@@ -42,12 +64,12 @@ func withVarNames[T any](err error, o options) error {
 // ошибка env называет только поле. Каждое значение разбирается заново тем же
 // env с теми же тегами. Если виновника определить не удалось, возвращаются
 // все кандидаты.
-func guilty(cands []candidate, o options) []string {
+func guilty(cands []candidate, values map[string]string) []string {
 	var bad, all []string
 	for _, c := range cands {
 		all = append(all, c.key)
 		environment := map[string]string{}
-		if val, ok := lookup(c.key, o); ok {
+		if val, ok := lookup(c.key, values); ok {
 			environment[c.key] = val
 		}
 		probe := reflect.New(reflect.StructOf([]reflect.StructField{{
@@ -66,10 +88,11 @@ func guilty(cands []candidate, o options) []string {
 	return bad
 }
 
-// lookup читает переменную из того же окружения, что и Load.
-func lookup(key string, o options) (string, bool) {
-	if o.environment != nil {
-		val, ok := o.environment[key]
+// lookup читает переменную из того же набора, что и Load: values или, если
+// он nil, окружение процесса.
+func lookup(key string, values map[string]string) (string, bool) {
+	if values != nil {
+		val, ok := values[key]
 		return val, ok
 	}
 	return os.LookupEnv(key)

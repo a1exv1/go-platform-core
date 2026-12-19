@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
+### Добавлено
+
+- `config.WithValues(map[string]string) Option`: набор «имя переменной → значение» поверх окружения процесса. Ключи — полные имена переменных с префиксами; более поздний набор перекрывает более ранний; пустое значение считается заданным. [ADR 0018](docs/adr/0018-config-values-over-environment.md).
+- `config.ReadDir(dir) (map[string]string, error)`: чтение каталога файлов в набор для `WithValues` (том секрета Kubernetes, CSI, агент хранилища). Имя файла — имя переменной, в конце значения отбрасывается один перевод строки, файл больше 1 МиБ — ошибка.
+
+### Изменено
+
+- Тексты ошибок разбора `config.Load` больше не содержат значение переменной: `APP_TIMEOUT: parse error on field "Timeout" of type "time.Duration"`. Исходные ошибки `caarlos0/env` (`env.ParseError`, `env.LoadFileContentError`) в цепочку ошибки `Load` не входят.
+- `config.WithEnvironment` задаёт нижний слой значений; наборы `WithValues` накладываются поверх неё. Без `WithValues` поведение прежнее.
+
+### Что сделать руками
+
+Ничего.
+
 ## [0.3.0] - 2026-12-18
 
 ### Добавлено
@@ -136,7 +152,8 @@
   - Инструменты в `tools/go.mod`, Renovate ([ADR 0005](docs/adr/0005-dependency-updates.md)).
   - `internal/archtest` проверяет направление импортов и путь gRPC.
 
-[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/a1exv1/go-platform-core/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/a1exv1/go-platform-core/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/a1exv1/go-platform-core/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/a1exv1/go-platform-core/releases/tag/v0.2.0

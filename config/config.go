@@ -17,6 +17,12 @@ type Validator interface {
 // Load читает переменные окружения в T и проверяет результат. Ошибки разбора
 // возвращаются все сразу, а не по первой.
 //
+// Значения берутся из окружения процесса (или [WithEnvironment]), поверх
+// которого накладываются наборы [WithValues].
+//
+// Ошибка разбора называет переменную, поле и тип, но не значение: оно может
+// быть секретом. Исходная ошибка caarlos0/env в цепочку не входит.
+//
 // Проверка — та же, что у [Validate]. Ошибка вложенной структуры, у которой
 // есть префикс переменных ([WithPrefix] и цепочка envPrefix), дополнительно
 // помечается им: "Log (env APP_LOG_*): ...". Тексты ошибок — не контракт.
@@ -25,12 +31,13 @@ func Load[T any](opts ...Option) (T, error) {
 	for _, opt := range opts {
 		opt(&o)
 	}
+	values := o.resolve()
 	cfg, err := env.ParseAsWithOptions[T](env.Options{
 		Prefix:      o.prefix,
-		Environment: o.environment,
+		Environment: values,
 	})
 	if err != nil {
-		return cfg, fmt.Errorf("config: %w", withVarNames[T](err, o))
+		return cfg, fmt.Errorf("config: %w", withVarNames[T](err, o.prefix, values))
 	}
 	w := walker{markEnv: true}
 	if err := w.validate(reflect.ValueOf(&cfg).Elem(), "", o.prefix, false); err != nil {

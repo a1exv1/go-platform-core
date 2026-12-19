@@ -4,10 +4,20 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
+### Добавлено
+
+- `health.Health.ShuttingDown() <-chan struct{}`: канал закрывается при первом `MarkShuttingDown`. Транспорт с подпиской на статус (`Watch` в `grpc.health.v1`) узнаёт об остановке сразу, без опроса `Ready`, которая при каждом вызове заново запускает проверки. К моменту, когда канал виден закрытым, `Ready` уже отвечает «не готов». `MarkShuttingDown` по-прежнему идемпотентна. [ADR 0019](docs/adr/0019-health-shutting-down-signal.md).
+
 ### Изменено
 
-- Общий CI `go-platform-ci` поднят с `v0.3.0` до `v0.5.0` (кеш на задачу, готовые бинарники инструментов и `platform-ci`). Код модуля и `go.mod` не менялись.
+- Общий CI `go-platform-ci` поднят с `v0.3.0` до `v0.5.0` (кеш на задачу, готовые бинарники инструментов и `platform-ci`). Код модуля и `go.mod` это обновление не затрагивает.
 - `.gitignore` приведён к единому эталону платформы (раздел «Инструменты, линтер, CI» соглашений платформы).
+
+### Что сделать руками
+
+Ничего.
 
 ## [0.4.0] - 2026-12-19
 
@@ -157,7 +167,8 @@
   - Инструменты в `tools/go.mod`, Renovate ([ADR 0005](docs/adr/0005-dependency-updates.md)).
   - `internal/archtest` проверяет направление импортов и путь gRPC.
 
-[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/a1exv1/go-platform-core/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/a1exv1/go-platform-core/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/a1exv1/go-platform-core/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/a1exv1/go-platform-core/compare/v0.2.0...v0.2.1

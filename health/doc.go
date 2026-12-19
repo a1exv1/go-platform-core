@@ -8,6 +8,10 @@
 //	    lifecycle.OnShutdown(hl.MarkShuttingDown),
 //	)
 //
+// Транспорт с подпиской на статус (Watch в grpc.health.v1) ждёт канал
+// [Health.ShuttingDown], а не опрашивает Ready: канал закрывается при
+// MarkShuttingDown, до паузы drain.
+//
 // HTTP-хендлеры отвечают в формате kube-apiserver: тело ok/fail, а с
 // параметром ?verbose — построчно по проверкам. Ошибки проверок видны
 // только с ?verbose и выводятся как есть: ошибка драйвера может содержать

@@ -8,7 +8,7 @@
 | `config` | `Load[T]` из переменных окружения (caarlos0/env) с наборами значений поверх них (`WithValues`), `ReadDir` для каталога секретов, `Validate[T]` для конфига из любого загрузчика, `Validator`, `Secret` |
 | `buildinfo` | имя, версия, коммит и среда сервиса |
 | `logx` | `*slog.Logger` с `service`/`version`/`env`, `trace_id`/`span_id` и атрибутами из ctx |
-| `health` | пробы `/livez`, `/readyz`, `/startupz` и программный API |
+| `health` | пробы `/livez`, `/readyz`, `/startupz` и программный API; канал `ShuttingDown` для транспортов с подпиской на статус (`Watch` в `grpc.health.v1`) |
 
 Пакеты используются по отдельности. Направление импортов: `logx` → `buildinfo`, остальные пакеты `core` друг от друга не зависят (проверяется depguard и `internal/archtest`).
 

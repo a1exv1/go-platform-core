@@ -1,5 +1,7 @@
 # platform-go/core — план реализации
 
+Статус: выполнен, выпуск `v0.1.0`.
+
 > **Для агентов-исполнителей:** ОБЯЗАТЕЛЬНЫЙ НАВЫК: superpowers:subagent-driven-development (рекомендуется) или superpowers:executing-plans. Шаги — чекбоксы (`- [ ]`).
 
 **Цель:** выпустить `gitlab.com/platform-go/core` v0.1.0 с шестью независимыми пакетами: `buildinfo`, `config`, `logx`, `health`, `lifecycle`, `otelx`.
@@ -65,9 +67,9 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 **Интерфейсы:**
 - Предоставляет: задачи Taskfile `lint`, `test`, `test-integration`, `cover`, `vuln`, `generate`, которыми проверяются все следующие задачи.
 
-- [ ] **Шаг 1: `go.mod` и `go.tool.mod`.** `go mod init gitlab.com/platform-go/core`, в `go.mod` указать `go 1.26`. Создать `go.tool.mod` с тем же `module`-путём и `go 1.26`, затем `go get -modfile=go.tool.mod -tool github.com/go-task/task/v3/cmd/task@v3.55.0 gotest.tools/gotestsum@v1.13.0 golang.org/x/vuln/cmd/govulncheck@v1.11.0`. Проверка: `go tool -modfile=go.tool.mod task --version` выводит `3.55.0`.
+- [x] **Шаг 1: `go.mod` и `go.tool.mod`.** `go mod init gitlab.com/platform-go/core`, в `go.mod` указать `go 1.26`. Создать `go.tool.mod` с тем же `module`-путём и `go 1.26`, затем `go get -modfile=go.tool.mod -tool github.com/go-task/task/v3/cmd/task@v3.55.0 gotest.tools/gotestsum@v1.13.0 golang.org/x/vuln/cmd/govulncheck@v1.11.0`. Проверка: `go tool -modfile=go.tool.mod task --version` выводит `3.55.0`.
 
-- [ ] **Шаг 2: `Taskfile.yml`** (version 3). Задачи:
+- [x] **Шаг 2: `Taskfile.yml`** (version 3). Задачи:
   - `lint`: `golangci-lint run ./...`;
   - `test`: `go tool -modfile=go.tool.mod gotestsum -- -race -count=1 ./...`;
   - `test-integration`: то же плюс `-tags integration`;
@@ -75,7 +77,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `vuln`: `go tool -modfile=go.tool.mod govulncheck ./...`;
   - `generate`: `go generate ./...`.
 
-- [ ] **Шаг 3: `.golangci.yml`** с `version: "2"`. Общая часть:
+- [x] **Шаг 3: `.golangci.yml`** с `version: "2"`. Общая часть:
   - `linters.default: standard` плюс `errorlint`, `wrapcheck`, `revive`, `gocritic`, `gosec`, `bodyclose`, `contextcheck`, `noctx`, `sloglint`, `depguard`;
   - `formatters`: `gofumpt` и `goimports` (`local-prefixes: gitlab.com/platform-go`);
   - общее правило depguard `deny`: `github.com/pkg/errors`, `go.uber.org/atomic`, `math/rand$`, `go.uber.org/automaxprocs`, `github.com/google/wire`, `go.uber.org/fx`, `go.uber.org/dig`, `github.com/samber/do`, `github.com/spf13/viper`, `google.golang.org/grpc`, `go.opentelemetry.io/contrib/exporters/autoexport`, `go.uber.org/zap`, `github.com/sirupsen/logrus`, `github.com/rs/zerolog`.
@@ -88,27 +90,27 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 
   Проверка: `golangci-lint config verify` завершается с кодом 0.
 
-- [ ] **Шаг 4: `.gitlab-ci.yml`.** Стадии:
+- [x] **Шаг 4: `.gitlab-ci.yml`.** Стадии:
   - `lint`: образ `golangci/golangci-lint:v2.16.0`, `--output.code-climate.path=gl-code-quality-report.json`, артефакт `codequality`;
   - `test`: `parallel:matrix` с `GO: ["1.26.12", "1.27.5"]`, образ `golang:$GO`, gotestsum с `--junitfile`, покрытие конвертируется в Cobertura через `github.com/boumenot/gocover-cobertura` (инструмент разработки, закрепить в `go.tool.mod` последней версией и записать в ADR 0001). Задать `GOTOOLCHAIN=local`, чтобы матрица действительно гоняла обе версии;
   - `integration`: `services: [docker:dind]` и `task test-integration`;
   - `vuln`: `task vuln`;
   - `release`: только по тегу `v*`, проверяет, что в `CHANGELOG.md` есть `## [${CI_COMMIT_TAG#v}]`.
 
-- [ ] **Шаг 5: `renovate.json`.** Взять `config:recommended`, включить `gomod` и `postUpdateOptions: ["gomodTidy"]`. Сгруппировать `go.opentelemetry.io/**` в одну группу.
+- [x] **Шаг 5: `renovate.json`.** Взять `config:recommended`, включить `gomod` и `postUpdateOptions: ["gomodTidy"]`. Сгруппировать `go.opentelemetry.io/**` в одну группу.
 
-- [ ] **Шаг 6: `CHANGELOG.md`** в формате Keep a Changelog с разделом `## [Unreleased]`. **`README.md`**: назначение, `go get gitlab.com/platform-go/core@latest`, ссылки на спецификацию, соглашения и ADR. Пример и таблица переменных окружения добавляются в задаче 11.
+- [x] **Шаг 6: `CHANGELOG.md`** в формате Keep a Changelog с разделом `## [Unreleased]`. **`README.md`**: назначение, `go get gitlab.com/platform-go/core@latest`, ссылки на спецификацию, соглашения и ADR. Пример и таблица переменных окружения добавляются в задаче 11.
 
-- [ ] **Шаг 7: Написать `internal/archtest/archtest_test.go`** (package `archtest`). Тест вызывает `go list -deps -json gitlab.com/platform-go/core/...` через `exec.CommandContext(t.Context(), "go", ...)` и проверяет:
+- [x] **Шаг 7: Написать `internal/archtest/archtest_test.go`** (package `archtest`). Тест вызывает `go list -deps -json gitlab.com/platform-go/core/...` через `exec.CommandContext(t.Context(), "go", ...)` и проверяет:
   - `TestImportDirection`: для каждого пакета `core` набор импортированных пакетов `gitlab.com/platform-go/core/...` (транзитивно, кроме себя и `internal/...`) — подмножество таблицы: `logx` → {`buildinfo`}, `otelx` → {`buildinfo`}, остальные → {}. Если пакета ещё нет, правило пропускается.
   - `TestNoGRPCOutsideOTelx`: у пакетов, кроме `otelx`, в `Deps` нет ничего с префиксом `google.golang.org/grpc`.
   - `TestGRPCOnlyViaOTLPTrace`: среди пакетов в `Deps` пакета `otelx` каждый, кто импортирует `google.golang.org/grpc*`, имеет префикс `google.golang.org/grpc`, `github.com/grpc-ecosystem/`, `google.golang.org/genproto/` или `go.opentelemetry.io/proto/otlp/`.
 
   Пока пакетов нет, тесты проходят: пустой набор правил не нарушен.
 
-- [ ] **Шаг 8: Проверка.** Запустить `task lint test`. Ожидается: lint без замечаний, тесты `archtest` PASS.
+- [x] **Шаг 8: Проверка.** Запустить `task lint test`. Ожидается: lint без замечаний, тесты `archtest` PASS.
 
-- [ ] **Шаг 9: Коммит** (с согласия): `chore: инфраструктура репозитория`.
+- [x] **Шаг 9: Коммит** (с согласия): `chore: инфраструктура репозитория`.
 
 ---
 
@@ -124,7 +126,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `func New(cfg Config) Info`;
   - неэкспортируемые `var version, commit string` для ldflags.
 
-- [ ] **Шаг 1: Тесты** `TestResolve`, табличный, для приватной `resolve(ldVersion, ldCommit string, bi *debug.BuildInfo, ok bool) (version, commit string)`:
+- [x] **Шаг 1: Тесты** `TestResolve`, табличный, для приватной `resolve(ldVersion, ldCommit string, bi *debug.BuildInfo, ok bool) (version, commit string)`:
   - ldflags заданы → берутся они, даже если есть BuildInfo;
   - ldflags пусты, `bi.Main.Version="v1.2.3"`, `bi.Settings` содержит `vcs.revision=abc` → `v1.2.3`, `abc`;
   - `bi.Main.Version="(devel)"` → `dev`;
@@ -135,10 +137,10 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 
   `TestNew`: `New(Config{Name:"svc", Environment:"prod"})` → `Name=="svc"`, `Environment=="prod"`, `Version` и `Commit` не пустые.
 
-- [ ] **Шаг 2:** `go test ./buildinfo/` → FAIL (не компилируется).
-- [ ] **Шаг 3: Реализация.** `New` вызывает `resolve(version, commit, debug.ReadBuildInfo())`. В godoc пакета: пример `-ldflags "-X gitlab.com/platform-go/core/buildinfo.version=... -X gitlab.com/platform-go/core/buildinfo.commit=..."` и предупреждение, что в Docker без `.git` ldflags обязательны.
-- [ ] **Шаг 4: `Example` и проверка.** `ExampleNew` печатает `Name` и `Environment` с блоком `// Output:`. Запустить `task lint test` → PASS.
-- [ ] **Шаг 5: Коммит:** `feat(buildinfo): версия, коммит и Info сервиса`.
+- [x] **Шаг 2:** `go test ./buildinfo/` → FAIL (не компилируется).
+- [x] **Шаг 3: Реализация.** `New` вызывает `resolve(version, commit, debug.ReadBuildInfo())`. В godoc пакета: пример `-ldflags "-X gitlab.com/platform-go/core/buildinfo.version=... -X gitlab.com/platform-go/core/buildinfo.commit=..."` и предупреждение, что в Docker без `.git` ldflags обязательны.
+- [x] **Шаг 4: `Example` и проверка.** `ExampleNew` печатает `Name` и `Environment` с блоком `// Output:`. Запустить `task lint test` → PASS.
+- [x] **Шаг 5: Коммит:** `feat(buildinfo): версия, коммит и Info сервиса`.
 
 ---
 
@@ -153,7 +155,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `type Validator interface{ Validate() error }`;
   - `type Secret string` с методами `Value() string`, `String() string`, `GoString() string`, `LogValue() slog.Value`, `MarshalJSON() ([]byte, error)`, `MarshalText() ([]byte, error)`.
 
-- [ ] **Шаг 1: Тесты `config_test.go`** (тестовая структура с вложенной `Nested` через `envPrefix:"DB_"`, полем `Secret` и `Validate` на значении):
+- [x] **Шаг 1: Тесты `config_test.go`** (тестовая структура с вложенной `Nested` через `envPrefix:"DB_"`, полем `Secret` и `Validate` на значении):
   - `TestLoadDefaults`: пустое окружение, кроме обязательного → поля по умолчанию;
   - `TestLoadRequiredMissing`: ошибка содержит имя переменной;
   - `TestLoadAllErrorsAtOnce`: два обязательных отсутствуют, плюс `PORT=abc` → в ошибке все три имени;
@@ -162,20 +164,20 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `TestLoadNoNestedValidate`: `Validate` вложенной структуры не вызывается;
   - `TestLoadInvalidLevel`: поле `slog.Level`, `LEVEL=loud` → ошибка, содержащая `LEVEL`.
 
-- [ ] **Шаг 2: Тесты `secret_test.go`** для `Secret("p@ss")`:
+- [x] **Шаг 2: Тесты `secret_test.go`** для `Secret("p@ss")`:
   - `fmt.Sprintf` с `%s`, `%v`, `%+v`, `%#v` на значении и в экспортируемом поле структуры не содержит `p@ss`;
   - JSON структуры с полем `Secret` → `"***"`;
   - вывод `slog` JSON-хендлера с атрибутом-секретом → `***`;
   - `Value()` возвращает `p@ss`.
 
-- [ ] **Шаг 3:** `go test ./config/` → FAIL.
-- [ ] **Шаг 4: Реализация.**
+- [x] **Шаг 3:** `go test ./config/` → FAIL.
+- [x] **Шаг 4: Реализация.**
   - `Load` вызывает `env.ParseAsWithOptions[T](env.Options{Prefix, Environment})`. Если `WithEnvironment` не задан, `Environment` — nil (env берёт `os.Environ`).
   - Затем проверяется `Validator` и у `any(v)`, и у `any(&v)`.
   - Ошибки оборачиваются `fmt.Errorf("config: %w", err)`.
   - Godoc `Secret` предупреждает о неэкспортируемых полях (текст из спецификации). Godoc пакета говорит, что `.env` не поддерживается и локально используется direnv.
-- [ ] **Шаг 5: `ExampleLoad`** (с `WithEnvironment`) и `ExampleSecret`. Запустить `task lint test` → PASS.
-- [ ] **Шаг 6: Коммит:** `feat(config): Load, Secret, Validator`.
+- [x] **Шаг 5: `ExampleLoad`** (с `WithEnvironment`) и `ExampleSecret`. Запустить `task lint test` → PASS.
+- [x] **Шаг 6: Коммит:** `feat(config): Load, Secret, Validator`.
 
 ---
 
@@ -193,7 +195,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `func With(ctx context.Context, attrs ...slog.Attr) context.Context`;
   - опции `WithWriter(io.Writer)` и `WithHandler(slog.Handler)`.
 
-- [ ] **Шаг 1: Тесты** (вывод JSON в `bytes.Buffer` через `WithWriter`, разбор `json.Unmarshal` в `map[string]any`):
+- [x] **Шаг 1: Тесты** (вывод JSON в `bytes.Buffer` через `WithWriter`, разбор `json.Unmarshal` в `map[string]any`):
   - `TestBaseAttrs`: есть `service`, `version`, `env` со значениями из `Info`;
   - `TestTraceCorrelation`: ctx с `trace.ContextWithSpanContext` (валидный `SpanContext` с заданными ID) → `trace_id` и `span_id` совпадают с `TraceID().String()` и `SpanID().String()`; без span ключей нет;
   - `TestContextAttrs`: `With(With(ctx, a), b)` → в записи оба атрибута;
@@ -203,15 +205,15 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `TestLevel`: `Level: slog.LevelWarn` → Info не пишется;
   - `TestConfigValidate`: `Format:"yaml"` → ошибка, содержащая `LOG_FORMAT`.
 
-- [ ] **Шаг 2:** `go test ./logx/` → FAIL.
-- [ ] **Шаг 3: Реализация `handler.go`.** Это `type handler struct { base slog.Handler; ops []op }`, где `op` — либо группа, либо набор атрибутов.
+- [x] **Шаг 2:** `go test ./logx/` → FAIL.
+- [x] **Шаг 3: Реализация `handler.go`.** Это `type handler struct { base slog.Handler; ops []op }`, где `op` — либо группа, либо набор атрибутов.
   - `WithAttrs` и `WithGroup` только добавляют `op` в копию и не передают их в `base`. Так атрибуты корреляции остаются на верхнем уровне.
   - `Handle(ctx, r)` собирает новую запись `slog.NewRecord(r.Time, r.Level, r.Message, r.PC)`: сначала верхнеуровневые атрибуты (из ctx, затем `trace_id`/`span_id`), затем атрибуты записи, вложенные в группы согласно `ops`. Группы строятся изнутри наружу: атрибуты записи кладутся в последнюю группу, перед ними идут атрибуты `op` этой группы и так далее. Пустые группы отбрасываются.
   - `Enabled` делегирует в `base`.
   - `base` = `slog.NewJSONHandler`/`slog.NewTextHandler(w, &slog.HandlerOptions{Level, AddSource})`, к нему сразу применяется `.WithAttrs(service, version, env)`. Если задан `WithHandler`, `base` = `slog.NewMultiHandler(основной, extra...)`, а базовые атрибуты применяются к мульти-хендлеру.
-- [ ] **Шаг 4:** `go test -race ./logx/` → PASS.
-- [ ] **Шаг 5: `ExampleNew` и `ExampleWith`** — без `// Output:`, потому что в записи есть время. Примеры только компилируются и показывают API. Запустить `task lint test` → PASS.
-- [ ] **Шаг 6: Коммит:** `feat(logx): логгер с trace-корреляцией и атрибутами из ctx`.
+- [x] **Шаг 4:** `go test -race ./logx/` → PASS.
+- [x] **Шаг 5: `ExampleNew` и `ExampleWith`** — без `// Output:`, потому что в записи есть время. Примеры только компилируются и показывают API. Запустить `task lint test` → PASS.
+- [x] **Шаг 6: Коммит:** `feat(logx): логгер с trace-корреляцией и атрибутами из ctx`.
 
 ---
 
@@ -232,7 +234,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `var ErrNotStarted, ErrShuttingDown`;
   - `LiveHandler()`, `ReadyHandler()`, `StartupHandler() http.Handler`.
 
-- [ ] **Шаг 1: Тесты `health_test.go`:**
+- [x] **Шаг 1: Тесты `health_test.go`:**
   - `TestProbeStates`, таблица по спецификации: до `MarkStarted` — `Ready.OK=false` с `Checks["started"].Err` = `ErrNotStarted`, проверка не вызвана (счётчик вызовов 0); после `MarkStarted` с проходящими проверками → true; упала обязательная → false; упала `Optional` → true, `Checks[name].Optional==true`; после `MarkShuttingDown` → false с `ErrShuttingDown`, проверка не вызвана;
   - `Live` без проверок → `OK=true`, `Checks` не nil и пустая; упавшая обязательная liveness-проверка → `OK=false`, и `Live` не зависит от `MarkStarted`/`MarkShuttingDown`;
   - `TestChecksRunInParallel` (synctest): две проверки по 1.5s с таймаутом 2s → `Ready` вернулся через 1.5s, а не через 3s;
@@ -241,7 +243,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `TestDuplicateNamePanics` (фокус ревью 4): повторное имя в одной пробе → паника; одно и то же имя в readiness и liveness допустимо;
   - `TestLogsOnlyStateChanges`: лог в буфер, три падения подряд → одна запись Warn с именем проверки; затем успех → одна запись Info; затем успех → записей нет.
 
-- [ ] **Шаг 2: Тесты `http_test.go`** (`httptest`):
+- [x] **Шаг 2: Тесты `http_test.go`** (`httptest`):
   - `/readyz` до старта → 503, тело `fail\n`;
   - после старта → 200, `ok\n`, `Content-Type: text/plain; charset=utf-8`;
   - `?verbose` → строки `[+]a ok`, `[-]b failed: boom`, `[-]c failed (optional): x`, отсортированы по имени, последняя строка `readyz check passed` или `readyz check failed`;
@@ -249,16 +251,16 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `/startupz`: 503 до `MarkStarted`, 200 после;
   - `/livez`: 200 без проверок.
 
-- [ ] **Шаг 3:** `go test ./health/` → FAIL.
-- [ ] **Шаг 4: Реализация.**
+- [x] **Шаг 3:** `go test ./health/` → FAIL.
+- [x] **Шаг 4: Реализация.**
   - Состояние хранится в `atomic.Bool` (started, shuttingDown), списки проверок — под `sync.RWMutex`.
   - Каждая проверка выполняется в своей горутине: `context.WithTimeout`, `recover` превращает панику в ошибку `health: check %q panicked: %v`. Ожидание — `select` на результате и `ctx.Done()`, чтобы проверка, игнорирующая ctx, не держала ответ. Канал результата буферизован (ёмкость 1), чтобы зависшая проверка не текла после возврата.
   - Последнее состояние проверки хранится в `map[string]bool` под mutex. При смене логируется `LogAttrs(ctx, Warn, "health: check failed", "probe", "check", "err")` или Info `"health: check recovered"`.
   - Godoc `AddReadiness` содержит предупреждение о каскадном отказе, godoc `AddLiveness` — запрет внешних зависимостей (тексты из спецификации).
   - Префикс строки `?verbose` — `livez`, `readyz` или `startupz`.
-- [ ] **Шаг 5:** `go test -race ./health/` → PASS.
-- [ ] **Шаг 6: `ExampleHealth`** (readiness + `MarkStarted` + вывод `Ready(ctx).OK`, с `// Output:`). Запустить `task lint test` → PASS.
-- [ ] **Шаг 7: Коммит:** `feat(health): пробы live/ready/startup и программный API`.
+- [x] **Шаг 5:** `go test -race ./health/` → PASS.
+- [x] **Шаг 6: `ExampleHealth`** (readiness + `MarkStarted` + вывод `Ready(ctx).OK`, с `// Output:`). Запустить `task lint test` → PASS.
+- [x] **Шаг 7: Коммит:** `feat(health): пробы live/ready/startup и программный API`.
 
 ---
 
@@ -276,22 +278,22 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `func NotifyContext(parent context.Context) (context.Context, context.CancelFunc)`;
   - `type SignalError struct{ Signal os.Signal }` с `Error() string` = `"lifecycle: received signal " + Signal.String()`.
 
-- [ ] **Шаг 1: Тесты `adapters_test.go`:**
+- [x] **Шаг 1: Тесты `adapters_test.go`:**
   - `Func(nil, nil)`: `Start` и `Stop` возвращают nil;
   - `Func` пробрасывает ошибки;
   - `Closer` с быстрым `Close` → ошибка `Close` возвращается;
   - `Closer` с `Close`, блокирующимся до закрытия канала (synctest), и ctx с таймаутом 1s → `Stop` вернул `context.DeadlineExceeded` через 1s;
   - `CloseFunc` — то же.
-- [ ] **Шаг 2: Тесты `signal_test.go`** (без `t.Parallel`):
+- [x] **Шаг 2: Тесты `signal_test.go`** (без `t.Parallel`):
   - `TestNotifyContextFirstSignal`: `syscall.Kill(os.Getpid(), syscall.SIGTERM)` → `ctx.Done()` закрыт, `context.Cause(ctx)` — `*SignalError` с `Signal==syscall.SIGTERM` (`errors.As`);
   - `TestNotifyContextSecondSignalExits`: подпроцесс через `os.Args[0] -test.run=TestHelperSecondSignal` с переменной окружения-флагом. Хелпер вызывает `NotifyContext`, сам себе шлёт SIGINT дважды и блокируется. Родитель ожидает код выхода 1 и строку о втором сигнале в stderr;
   - `TestNotifyContextStop` (подпроцесс): хелпер вызывает `NotifyContext`, затем `stop()`, затем шлёт себе SIGTERM. Родитель ожидает завершение сигналом SIGTERM (`ExitError` с `WaitStatus.Signaled()`): подписка снята, сработала обработка по умолчанию.
-- [ ] **Шаг 3:** `go test ./lifecycle/` → FAIL.
-- [ ] **Шаг 4: Реализация.**
+- [x] **Шаг 3:** `go test ./lifecycle/` → FAIL.
+- [x] **Шаг 4: Реализация.**
   - `NotifyContext`: `signal.Notify(ch, os.Interrupt, syscall.SIGTERM)` с буфером 2 и `context.WithCancelCause`. Горутина: первый сигнал → `cancel(&SignalError{sig})`; второй → `slog.Default().Error("lifecycle: second signal, exiting", "signal", sig)` и `os.Exit(1)`. `CancelFunc`: `signal.Stop(ch)`, завершение горутины, `cancel(context.Canceled)`.
   - Godoc: вызывать только из `main`.
   - `Closer`/`CloseFunc`: `Close` в горутине с буферизованным каналом результата и `select` с `ctx.Done()`.
-- [ ] **Шаг 5:** `go test -race ./lifecycle/` → PASS. **Шаг 6:** запустить `task lint`. **Шаг 7: Коммит:** `feat(lifecycle): Component, Failer, адаптеры, NotifyContext`.
+- [x] **Шаг 5:** `go test -race ./lifecycle/` → PASS. **Шаг 6:** запустить `task lint`. **Шаг 7: Коммит:** `feat(lifecycle): Component, Failer, адаптеры, NotifyContext`.
 
 ---
 
@@ -310,7 +312,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 
 Тестовый фейк `fakeComponent` (в `lifecycle_test.go`): журнал событий (`[]string` под mutex, общий для компонентов), настраиваемые ошибки Start/Stop, задержки через `time.After` (под synctest это виртуальное время), опциональный `Failed()` с каналом ёмкости 1.
 
-- [ ] **Шаг 1: Тесты** (все через `synctest.Test`; ctx, который отменяется в нужный момент, эмулирует сигнал: `context.WithCancelCause` с `&SignalError{}`):
+- [x] **Шаг 1: Тесты** (все через `synctest.Test`; ctx, который отменяется в нужный момент, эмулирует сигнал: `context.WithCancelCause` с `&SignalError{}`):
   - `TestStartStopOrder`: a, b, c → журнал `start a, start b, start c, stop c, stop b, stop a`; `OnStarted` вызван после `start c`; `Run` вернул nil;
   - `TestHooksOrderAndDrain`: `OnShutdown` вызывается сразу после отмены, `stop c` — ровно через `DrainDelay` (10s по умолчанию; проверить `time.Since`);
   - `TestRollbackOnStartError`: b возвращает ошибку → журнал `start a, start b, stop a`, `OnShutdown` не вызван, drain не было (время 0), ошибка содержит `"b"` и `errors.Is` исходной;
@@ -322,13 +324,13 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `TestStopCtxNotCanceledByRunCtx`: ctx `Stop` не отменён в момент вызова, хотя ctx `Run` отменён;
   - `TestRunTwice`: второй `Run` → `ErrAlreadyRun`;
   - `TestAddAfterRunPanics`, `TestAddDuplicateNamePanics` (фокус ревью 4), `TestAddNilPanics`.
-- [ ] **Шаг 2:** `go test ./lifecycle/ -run 'TestStart|TestHooks|TestRollback|TestSignal|TestStop|TestRun|TestAdd'` → FAIL.
-- [ ] **Шаг 3: Реализация `Run`** по «Семантике Run» из спецификации и ADR 0004.
+- [x] **Шаг 2:** `go test ./lifecycle/ -run 'TestStart|TestHooks|TestRollback|TestSignal|TestStop|TestRun|TestAdd'` → FAIL.
+- [x] **Шаг 3: Реализация `Run`** по «Семантике Run» из спецификации и ADR 0004.
   - Старт: `startCtx, cancel := context.WithTimeout(ctx, startTimeout)`; перед каждым `Start` проверяется `startCtx.Err()`. Отличие сигнала от таймаута: `ctx.Err() != nil` — штатная остановка, иначе ошибка.
   - Остановка: `stopCtx := context.WithoutCancel(ctx)`; общий дедлайн `begin + shutdownTimeout`. Для каждого компонента `d = min(StopTimeout, остаток)`; если `d < time.Second`, то `d = time.Second`. `Stop` вызывается в горутине с буферизованным результатом, а возврат идёт по результату или по дедлайну (ADR 0004 п. 3).
   - Ошибки: `fmt.Errorf("lifecycle: start %q: %w", ...)` и `"lifecycle: stop %q: %w"`, сборка через `errors.Join`.
   - Логи: `LogAttrs` с `component` и `duration` для каждого Start и Stop; причина остановки — Info для сигнала (`signal` из `*SignalError` через `context.Cause`), Warn для отказа.
-- [ ] **Шаг 4:** `go test -race ./lifecycle/` → PASS. **Шаг 5:** запустить `task lint test`. **Шаг 6: Коммит:** `feat(lifecycle): App — запуск, откат и остановка с бюджетом`.
+- [x] **Шаг 4:** `go test -race ./lifecycle/` → PASS. **Шаг 5:** запустить `task lint test`. **Шаг 6: Коммит:** `feat(lifecycle): App — запуск, откат и остановка с бюджетом`.
 
 ---
 
@@ -339,18 +341,18 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 **Интерфейсы:**
 - Использует: `App` (задача 7), `Failer` (задача 6). Новых экспортов нет.
 
-- [ ] **Шаг 1: Тесты** (synctest):
+- [x] **Шаг 1: Тесты** (synctest):
   - `TestFailureAfterStart`: b после запуска шлёт ошибку → `OnShutdown`, drain, полный `Stop` всех; `Run` вернул ошибку с `"b"` (`errors.Is` исходной);
   - `TestFailureDuringStart`: a шлёт отказ, пока стартует c (c ждёт 1s) → откат без drain, ошибка с `"a"`;
   - `TestFailureDuringDrain`: сигнал, затем во время drain a шлёт отказ → остановка продолжается, отказ есть в итоговой ошибке, `Run` не nil;
   - `TestClosedFailedChannel`: компонент закрывает канал → это не отказ, `Run` ждёт сигнала и возвращает nil;
   - `TestNoGoroutineLeak`: после возврата `Run` `synctest.Test` завершается без зависания. Сам synctest упадёт, если горутины `App` остались заблокированы;
   - `TestFailedWatchedOnlyAfterStart`: отправка в канал до успешного `Start` не обрабатывается до конца `Start`.
-- [ ] **Шаг 2:** `go test ./lifecycle/ -run TestFailure|TestClosed|TestNoGoroutine|TestFailedWatched` → FAIL.
-- [ ] **Шаг 3: Реализация.** После успешного `Start` компонента-`Failer` запускается горутина. Она делает `select` на `Failed()`, `done` (закрывается при выходе из `Run`) и отправляет `failure{name, err}` в общий канал `App`. Если прочитан `nil` (`ok==false`), горутина завершается. Отправка в общий канал — `select` с `done`. Ожидание в фазе «работа»: `select` на `ctx.Done()` и общем канале. В фазах drain и stop общий канал вычитывается неблокирующе: в паузе drain через `select` с таймером, после каждого `Stop` — опрос. Перед возвратом `Run` закрывает `done` и ждёт `sync.WaitGroup` горутин-наблюдателей.
-- [ ] **Шаг 4:** `go test -race -count=5 ./lifecycle/` → PASS.
-- [ ] **Шаг 5: `ExampleApp`.** Два `Func`-компонента печатают старт и стоп, ctx отменяется из `OnStarted`, `WithDrainDelay(0)`, `// Output:` фиксирует порядок. Запустить `task lint test` → PASS.
-- [ ] **Шаг 6: Коммит:** `feat(lifecycle): обработка отказов компонентов через Failer`.
+- [x] **Шаг 2:** `go test ./lifecycle/ -run TestFailure|TestClosed|TestNoGoroutine|TestFailedWatched` → FAIL.
+- [x] **Шаг 3: Реализация.** После успешного `Start` компонента-`Failer` запускается горутина. Она делает `select` на `Failed()`, `done` (закрывается при выходе из `Run`) и отправляет `failure{name, err}` в общий канал `App`. Если прочитан `nil` (`ok==false`), горутина завершается. Отправка в общий канал — `select` с `done`. Ожидание в фазе «работа»: `select` на `ctx.Done()` и общем канале. В фазах drain и stop общий канал вычитывается неблокирующе: в паузе drain через `select` с таймером, после каждого `Stop` — опрос. Перед возвратом `Run` закрывает `done` и ждёт `sync.WaitGroup` горутин-наблюдателей.
+- [x] **Шаг 4:** `go test -race -count=5 ./lifecycle/` → PASS.
+- [x] **Шаг 5: `ExampleApp`.** Два `Func`-компонента печатают старт и стоп, ctx отменяется из `OnStarted`, `WithDrainDelay(0)`, `// Output:` фиксирует порядок. Запустить `task lint test` → PASS.
+- [x] **Шаг 6: Коммит:** `feat(lifecycle): обработка отказов компонентов через Failer`.
 
 ---
 
@@ -370,7 +372,7 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 
 Тесты меняют глобальное состояние OTel и env, поэтому идут без `t.Parallel()`. Глобальные провайдеры восстанавливаются в `t.Cleanup`.
 
-- [ ] **Шаг 1: Тесты `otelx_test.go`:**
+- [x] **Шаг 1: Тесты `otelx_test.go`:**
   - `TestConfigValidate` (фокус ревью 5): `TracesExporter:"jaeger"` → ошибка с `OTEL_TRACES_EXPORTER`; `MetricsExporter:"console"` → ошибка с `OTEL_METRICS_EXPORTER`;
   - `TestGRPCProtocolRejected`: для каждой из `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` = `grpc` → `errors.Is(err, ErrGRPCProtocol)`, в тексте есть `http/protobuf`;
   - `TestDisabled`: `Disabled:true` → `otel.GetTracerProvider()` — noop (span не записывается: `!span.SpanContext().IsValid()`), `MetricsHandler` отвечает 404, `Shutdown` возвращает nil;
@@ -379,17 +381,17 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
   - `TestPropagator`: `otel.GetTextMapPropagator().Fields()` содержит `traceparent` и `baggage`;
   - `TestExportErrorsToSlog`: `otel.Handle(errors.New("x"))` → в логе запись Warn с `x`;
   - `TestPartialSetupCleanup` (внутренний тест пакета): через неэкспортируемое поле `options.newMeterProvider` шаг метрик возвращает ошибку → `Setup` вернул её, а созданный `TracerProvider` остановлен (span-экспортёр из `WithSpanExporter` получил `Shutdown`).
-- [ ] **Шаг 2: Тесты `resource_test.go`:**
+- [x] **Шаг 2: Тесты `resource_test.go`:**
   - `TestResourceAttrs`: есть `service.name`, `service.version`, `deployment.environment.name` из `Info`, `host.name`, `process.pid`; **нет** `process.command_args`;
   - `TestResourceOverridesEnv`: `OTEL_SERVICE_NAME=other` и `OTEL_RESOURCE_ATTRIBUTES=service.name=x,k8s.pod.name=p` → `service.name` из `Info`, `k8s.pod.name=p`, в логе предупреждение о расхождении;
   - `TestResourceNoSchemaConflict`: сборка без ошибки, `SchemaURL()==semconv.SchemaURL`.
-- [ ] **Шаг 3:** `go test ./otelx/` → FAIL.
-- [ ] **Шаг 4: Реализация.**
+- [x] **Шаг 3:** `go test ./otelx/` → FAIL.
+- [x] **Шаг 4: Реализация.**
   - Порядок в `Setup`: `cfg.Validate`, проверка протокола (`os.Getenv` трёх переменных), resource, `otel.SetErrorHandler`, propagator `propagation.NewCompositeTextMapPropagator(TraceContext{}, Baggage{})`, трейсы, метрики (задача 10). При ошибке закрывается всё созданное.
   - Resource: `resource.New(ctx, WithSchemaURL(semconv.SchemaURL), WithTelemetrySDK(), WithHost(), <process-детекторы без args из ADR 0001>, WithFromEnv(), WithAttributes(semconv.ServiceName, ServiceVersion, DeploymentEnvironmentName))`. Последняя опция перекрывает env — тест это подтверждает. semconv — `go.opentelemetry.io/otel/semconv/v1.45.0`.
   - Трейсы: `otlp` → `otlptracehttp.New(ctx)` (или подмена) + `sdktrace.WithBatcher`; `none` → провайдер без экспортёра. Sampler не задаётся: SDK сам читает `OTEL_TRACES_SAMPLER`, по умолчанию `parentbased_always_on`.
   - `Disabled`: `otel.SetTracerProvider(tracenoop.NewTracerProvider())` и `SetMeterProvider(metricnoop.NewMeterProvider())`.
-- [ ] **Шаг 5:** `go test -race ./otelx/` → PASS. **Шаг 6:** запустить `task lint test` (включая `archtest`: gRPC только через `otlptracehttp`). **Шаг 7: Коммит:** `feat(otelx): Setup, resource, трейсы`.
+- [x] **Шаг 5:** `go test -race ./otelx/` → PASS. **Шаг 6:** запустить `task lint test` (включая `archtest`: gRPC только через `otlptracehttp`). **Шаг 7: Коммит:** `feat(otelx): Setup, resource, трейсы`.
 
 ---
 
@@ -400,22 +402,22 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 **Интерфейсы:**
 - Использует: `Setup`, `Telemetry`, `WithMetricExporter` (задача 9). Новых экспортов нет.
 
-- [ ] **Шаг 1: Тесты:**
+- [x] **Шаг 1: Тесты:**
   - `TestPrometheusHandler`: при `MetricsExporter:"prometheus"` GET на `MetricsHandler()` → 200, тело содержит runtime-метрику OTel `go.goroutine.count` в виде `go_goroutine_count`, `process_cpu_seconds_total` и `target_info`. Если экспортёр переводит имя иначе, зафиксировать фактическое имя в тесте и ADR;
   - `TestPrometheusNameTranslationGolden`: на `MeterProvider()` создаются гистограмма `platform.pg.pool.acquire.duration` (unit `s`), счётчик `platform.test.requests` (unit `{request}`) и up-down-счётчик `platform.test.active` (unit `1`), всё записывается. Затем из вывода хендлера извлекаются строки `# TYPE` для `platform_*` и сравниваются с `testdata/prometheus-names.golden` (флаг `-update` перезаписывает). Golden содержит `platform_pg_pool_acquire_duration_seconds histogram`;
   - `TestOTLPMetrics`: `MetricsExporter:"otlp"` + `WithMetricExporter(fake)` → после записи и `Shutdown` фейк получил данные; `MetricsHandler` отвечает 404;
   - `TestMetricsNone`: noop, 404;
   - `TestNoGoCollectorDuplication`: в выводе нет `go_memstats_` (Go-коллектор `client_golang` не добавлен).
-- [ ] **Шаг 2:** `go test ./otelx/ -run 'TestPrometheus|TestOTLPMetrics|TestMetricsNone|TestNoGo'` → FAIL.
-- [ ] **Шаг 3: Реализация.**
+- [x] **Шаг 2:** `go test ./otelx/ -run 'TestPrometheus|TestOTLPMetrics|TestMetricsNone|TestNoGo'` → FAIL.
+- [x] **Шаг 3: Реализация.**
   - `prometheus`: `reg := prometheus.NewRegistry()`; `reg.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))`; `otelprom.New(otelprom.WithRegisterer(reg), otelprom.WithTranslationStrategy(otlptranslator.UnderscoreEscapingWithSuffixes))`; `MetricsHandler` = `promhttp.HandlerFor(reg, promhttp.HandlerOpts{})`.
   - `otlp`: `otlpmetrichttp.New(ctx)` (или подмена) + `sdkmetric.NewPeriodicReader`.
   - `none`: noop, `MetricsHandler` = `http.NotFoundHandler()`.
   - Для `prometheus` и `otlp`: `runtime.Start(runtime.WithMeterProvider(mp))`.
   - `Shutdown` = `errors.Join(tp.ForceFlush, tp.Shutdown, mp.ForceFlush, mp.Shutdown)` с префиксом `otelx:`.
-- [ ] **Шаг 4:** `go test -race ./otelx/` → PASS.
-- [ ] **Шаг 5: `ExampleSetup`** (`OTEL_TRACES_EXPORTER=none` через `Config`, вывод кода ответа `MetricsHandler`). Запустить `task lint test` → PASS.
-- [ ] **Шаг 6: Коммит:** `feat(otelx): метрики, Prometheus-хендлер, golden трансляции имён`.
+- [x] **Шаг 4:** `go test -race ./otelx/` → PASS.
+- [x] **Шаг 5: `ExampleSetup`** (`OTEL_TRACES_EXPORTER=none` через `Config`, вывод кода ответа `MetricsHandler`). Запустить `task lint test` → PASS.
+- [x] **Шаг 6: Коммит:** `feat(otelx): метрики, Prometheus-хендлер, golden трансляции имён`.
 
 ---
 
@@ -426,16 +428,16 @@ otelx/      doc.go otelx.go config.go options.go resource.go traces.go metrics.g
 **Интерфейсы:**
 - Использует: публичные API задач 2–10. Именно здесь проверяется, что они склеиваются.
 
-- [ ] **Шаг 1: `Example_service`** в `lifecycle/example_app_test.go` (package `lifecycle_test`). Повторяет `run()` из спецификации:
+- [x] **Шаг 1: `Example_service`** в `lifecycle/example_app_test.go` (package `lifecycle_test`). Повторяет `run()` из спецификации:
   - `config.Load` с `WithEnvironment(SERVICE_NAME=demo, OTEL_TRACES_EXPORTER=none)`, `buildinfo.New`, `logx.New` с `WithWriter(io.Discard)`, `otelx.Setup`, `defer tel.Shutdown`, `health.New`;
   - `lifecycle.New` с `OnStarted(hl.MarkStarted)`, `OnShutdown(hl.MarkShuttingDown)`, `WithDrainDelay(0)`;
   - `Add` двух `Func`-компонентов;
   - отмена ctx из `OnStarted` после печати `hl.Ready(ctx).OK`.
 
   `// Output:` показывает `ready: true`, порядок stop и `run: <nil>`.
-- [ ] **Шаг 2:** `go test -run Example_service ./lifecycle/` → PASS.
-- [ ] **Шаг 3: `README.md`.** Минимальный пример (сокращённый `run()`), таблица переменных окружения из спецификации, контракт с чартом (`terminationGracePeriodSeconds` ≥ 40s, `startupProbe` > `StartTimeout`), требование ldflags в Dockerfile, исключение по gRPC (ссылка на ADR 0002), направление импортов пакетов.
-- [ ] **Шаг 4: `CHANGELOG.md`.** Раздел `## [0.1.0] - <дата>` с пакетами и ссылками на ADR.
-- [ ] **Шаг 5: Полный прогон.** Запустить `task lint test test-integration cover vuln`. Ожидается: lint чистый; тесты PASS с `-race`; покрытие ≥ 80% у `lifecycle`, `health`, `config`, `logx`, `otelx`; govulncheck `No vulnerabilities found`. Затем прогнать тесты на N-1: `GOTOOLCHAIN=go1.26.12 go test -race ./...` → PASS.
-- [ ] **Шаг 6: Ревью diff всей ветки:** гонки, утечки горутин, необработанные ошибки, соответствие соглашениям (superpowers:requesting-code-review).
-- [ ] **Шаг 7: Коммит и тег `v0.1.0`** — только после явного согласия пользователя. Напомнить пользователю про правку соглашений в `template` (ADR 0002).
+- [x] **Шаг 2:** `go test -run Example_service ./lifecycle/` → PASS.
+- [x] **Шаг 3: `README.md`.** Минимальный пример (сокращённый `run()`), таблица переменных окружения из спецификации, контракт с чартом (`terminationGracePeriodSeconds` ≥ 40s, `startupProbe` > `StartTimeout`), требование ldflags в Dockerfile, исключение по gRPC (ссылка на ADR 0002), направление импортов пакетов.
+- [x] **Шаг 4: `CHANGELOG.md`.** Раздел `## [0.1.0] - <дата>` с пакетами и ссылками на ADR.
+- [x] **Шаг 5: Полный прогон.** Запустить `task lint test test-integration cover vuln`. Ожидается: lint чистый; тесты PASS с `-race`; покрытие ≥ 80% у `lifecycle`, `health`, `config`, `logx`, `otelx`; govulncheck `No vulnerabilities found`. Затем прогнать тесты на N-1: `GOTOOLCHAIN=go1.26.12 go test -race ./...` → PASS.
+- [x] **Шаг 6: Ревью diff всей ветки:** гонки, утечки горутин, необработанные ошибки, соответствие соглашениям (superpowers:requesting-code-review).
+- [x] **Шаг 7: Коммит и тег `v0.1.0`** — только после явного согласия пользователя. Напомнить пользователю про правку соглашений в `template` (ADR 0002).

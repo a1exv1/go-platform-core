@@ -84,6 +84,8 @@ err := app.Run(ctx) // nil — отчёт готов; errors.Is(err, lifecycle.E
 
 Конфиги пакетов — обычные структуры с методом `Validate`. Теги `env` содержат только имена переменных; нулевое значение поля означает значение по умолчанию, его подставляет конструктор (`buildinfo.New`, `logx.New`). Поэтому структура, заполненная своим загрузчиком (файл, флаги, тест) и проверенная `config.Validate(&cfg)`, получает те же умолчания и ошибки, что и через `config.Load`. Действующие значения читайте у построенного объекта (`buildinfo.Info.Environment`), а не в `Config`. Подробнее — [ADR 0016](docs/adr/0016-config-defaults-in-code.md).
 
+В `Validate` поле называется своим Go-именем (`<pkg>: <Field> …`): тогда ошибка `Load` подсказывает переменную — `config: Service (env SERVICE_NAME): buildinfo: Name is required`. Подсказка — помощь человеку, а не контракт ([ADR 0020](docs/adr/0020-config-validate-error-env-hint.md)).
+
 Секреты, которые приходят файлами (том секрета Kubernetes, CSI, агент хранилища), читаются в набор и накладываются поверх окружения: `values, err := config.ReadDir(dir)`, затем `config.Load[Config](config.WithValues(values))`. Имя файла — имя переменной. Ошибки разбора `Load` называют переменную, поле и тип, но не значение. Подробнее — [ADR 0018](docs/adr/0018-config-values-over-environment.md).
 
 ## Переменные окружения

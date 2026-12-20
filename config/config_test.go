@@ -179,8 +179,8 @@ type serviceConfig struct {
 func TestLoadEmptyServiceName(t *testing.T) {
 	t.Parallel()
 	_, err := config.Load[serviceConfig](config.WithEnvironment(map[string]string{"SERVICE_NAME": ""}))
-	if err == nil || !strings.Contains(err.Error(), "Service: buildinfo: Name is required") {
-		t.Fatalf("Load() error = %v, want Service.Name required", err)
+	if err == nil || !strings.Contains(err.Error(), "Service (env SERVICE_NAME): buildinfo: Name is required") {
+		t.Fatalf("Load() error = %v, want SERVICE_NAME required", err)
 	}
 }
 

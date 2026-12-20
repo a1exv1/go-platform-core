@@ -176,7 +176,7 @@ func TestLoadGoldenEnvMark(t *testing.T) {
 	t.Parallel()
 	_, err := config.Load[loadRoot](config.WithPrefix("APP_"),
 		config.WithEnvironment(map[string]string{"APP_LOG_FORMAT": "xml"}))
-	want := "config: Log (env APP_LOG_*): bad format\n(env APP_*): Name is required"
+	want := "config: Log (env APP_LOG_*): bad format\n(env APP_NAME): Name is required"
 	if err == nil || err.Error() != want {
 		t.Fatalf("Load() = %q, want %q", err, want)
 	}

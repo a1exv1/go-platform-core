@@ -1,5 +1,7 @@
 # `config`: набор значений поверх окружения и чтение каталога — план реализации
 
+Статус: выполнен, выпуск `v0.4.0`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Выпустить `core` v0.4.0: опция `config.WithValues` и функция `config.ReadDir`.

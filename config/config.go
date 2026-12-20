@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/caarlos0/env/v11"
@@ -23,9 +25,14 @@ type Validator interface {
 // Ошибка разбора называет переменную, поле и тип, но не значение: оно может
 // быть секретом. Исходная ошибка caarlos0/env в цепочку не входит.
 //
-// Проверка — та же, что у [Validate]. Ошибка вложенной структуры, у которой
-// есть префикс переменных ([WithPrefix] и цепочка envPrefix), дополнительно
-// помечается им: "Log (env APP_LOG_*): ...". Тексты ошибок — не контракт.
+// Проверка — та же, что у [Validate]. Ошибка Validate дополнительно
+// помечается переменными окружения. Если в тексте ошибки есть Go-имена полей
+// этой структуры (целым словом, вне кавычек; для вложенных — путь через
+// точку), метка называет их переменные: "Service (env SERVICE_NAME): ...".
+// Иначе, а также если таких полей больше трёх, метка — префикс переменных
+// структуры ([WithPrefix] и цепочка envPrefix), если он есть:
+// "Log (env APP_LOG_*): ...". Метка — подсказка человеку; тексты ошибок — не
+// контракт.
 func Load[T any](opts ...Option) (T, error) {
 	var o options
 	for _, opt := range opts {
@@ -119,33 +126,115 @@ func (w walker) validate(v reflect.Value, path, prefix string, skipSelf bool) er
 		errs = append(errs, w.validate(f, fieldPath, prefix+sf.Tag.Get("envPrefix"), sf.Anonymous && selfValidates))
 	}
 	if val, ok := validator(v); ok && !skipSelf {
-		errs = append(errs, w.annotate(val.Validate(), path, prefix))
+		errs = append(errs, w.annotate(val.Validate(), path, prefix, t))
 	}
 	return errors.Join(errs...)
 }
 
-// annotate помечает ошибку Validate структуры её путём и (для Load)
-// префиксом переменных. Ошибки из errors.Join помечаются по отдельности.
-func (w walker) annotate(err error, path, prefix string) error {
+// annotate помечает ошибку Validate структуры t её путём и (для Load)
+// переменными окружения. Ошибки из errors.Join помечаются по отдельности.
+func (w walker) annotate(err error, path, prefix string, t reflect.Type) error {
 	if err == nil {
 		return nil
 	}
-	label := path
-	if w.markEnv && prefix != "" {
-		label = strings.TrimSpace(label + " (env " + prefix + "*)")
+	var vars map[string]string
+	if w.markEnv {
+		vars = fieldVars(t, prefix)
 	}
-	if label == "" {
-		return err
+	label := func(e error) string {
+		if !w.markEnv {
+			return path
+		}
+		if keys := mentioned(e.Error(), vars); len(keys) > 0 {
+			return strings.TrimSpace(path + " (env " + strings.Join(keys, ", ") + ")")
+		}
+		if prefix != "" {
+			return strings.TrimSpace(path + " (env " + prefix + "*)")
+		}
+		return path
+	}
+	wrap := func(e error) error {
+		if l := label(e); l != "" {
+			return fmt.Errorf("%s: %w", l, e)
+		}
+		return e
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok { //nolint:errorlint // нужен именно Join этого уровня
 		inner := joined.Unwrap()
 		out := make([]error, 0, len(inner))
 		for _, e := range inner {
-			out = append(out, fmt.Errorf("%s: %w", label, e))
+			out = append(out, wrap(e))
 		}
 		return errors.Join(out...)
 	}
-	return fmt.Errorf("%s: %w", label, err)
+	return wrap(err)
+}
+
+// maxHintVars — больше упомянутых полей подсказка не называет: длинный список
+// скорее означает ложные совпадения.
+const maxHintVars = 3
+
+var (
+	// quoted — строки в кавычках: в них значения, а не имена полей.
+	quoted = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
+	// ident — слово-идентификатор или путь через точку.
+	ident = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*`)
+)
+
+// mentioned возвращает переменные полей, Go-имена которых встречаются в
+// тексте ошибки целым словом вне кавычек, в порядке появления. Больше
+// maxHintVars — nil.
+func mentioned(msg string, vars map[string]string) []string {
+	if len(vars) == 0 {
+		return nil
+	}
+	var keys []string
+	for _, word := range ident.FindAllString(quoted.ReplaceAllString(msg, " "), -1) {
+		if key, ok := vars[word]; ok && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) > maxHintVars {
+		return nil
+	}
+	return keys
+}
+
+// fieldVars сопоставляет Go-путь поля структуры t (через точку, поля
+// встроенных структур — поднятыми именами) с полным именем переменной,
+// которая его заполняет. Поля без переменной в карту не входят.
+func fieldVars(t reflect.Type, prefix string) map[string]string {
+	vars := map[string]string{}
+	var walk func(t reflect.Type, path, prefix string, seen []reflect.Type)
+	walk = func(t reflect.Type, path, prefix string, seen []reflect.Type) {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct || slices.Contains(seen, t) {
+			return
+		}
+		seen = append(seen, t)
+		for f := range t.Fields() {
+			if !f.IsExported() {
+				continue
+			}
+			fieldPath := joinPath(path, f.Name)
+			if tag, ok := f.Tag.Lookup("env"); ok {
+				if name, _, _ := strings.Cut(tag, ","); name != "" && name != "-" {
+					if _, dup := vars[fieldPath]; !dup {
+						vars[fieldPath] = prefix + name
+					}
+				}
+				continue
+			}
+			if f.Anonymous {
+				fieldPath = path
+			}
+			walk(f.Type, fieldPath, prefix+f.Tag.Get("envPrefix"), seen)
+		}
+	}
+	walk(t, "", prefix, nil)
+	return vars
 }
 
 func joinPath(path, name string) string {

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-20
+
+### Исправлено
+
+- Ошибка `Validate` из `config.Load` называет переменные окружения полей, упомянутых в ней Go-именем: `config: Service (env SERVICE_NAME): buildinfo: Name is required` (было `config: Service: buildinfo: Name is required`). Работает для любых вложенных структур, с префиксом и без, в том числе для конфигов `otelx`, `httpserver`, `pg` без их правки: `DB (env PG_DATABASE): pg: Database is required`. Подсказка — помощь человеку, а не контракт; если упомянутых полей нет или их больше трёх, метка прежняя (`Log (env APP_LOG_*)` или только путь). `config.Validate` не меняется. [ADR 0020](docs/adr/0020-config-validate-error-env-hint.md).
+
 ### Изменено
 
 - Общий CI `go-platform-ci` поднят с `v0.5.0` до `v0.6.0`: линтер проверяет файлы с тегом `integration`, запрещён `http.DefaultServeMux`, `release-check` ждёт конца CI на коммите, итоговая задача `ci-ok` идёт на `ubuntu-slim`. Код модуля и `go.mod` это обновление не затрагивает.
@@ -176,7 +182,8 @@
   - Инструменты в `tools/go.mod`, Renovate ([ADR 0005](docs/adr/0005-dependency-updates.md)).
   - `internal/archtest` проверяет направление импортов и путь gRPC.
 
-[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/a1exv1/go-platform-core/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/a1exv1/go-platform-core/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/a1exv1/go-platform-core/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/a1exv1/go-platform-core/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/a1exv1/go-platform-core/compare/v0.2.1...v0.3.0

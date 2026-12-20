@@ -46,8 +46,8 @@ func logLine(t *testing.T, cfg logx.Config) string {
 	return regexp.MustCompile(`"time":"[^"]*",`).ReplaceAllString(buf.String(), "")
 }
 
-// envMark — пометка префикса, которую добавляет только Load.
-var envMark = regexp.MustCompile(` ?\(env [A-Z_]*\*\)`)
+// envMark — метка переменных, которую добавляет только Load.
+var envMark = regexp.MustCompile(` ?\(env [A-Z0-9_, ]*\*?\)`)
 
 // paths возвращает пути полей из текста ошибки: часть строки до ": <пакет>:".
 // Сравнивается набор путей, а не текст: тексты ошибок — не контракт.
@@ -112,7 +112,7 @@ func TestLoadAndValidateEquivalentErrors(t *testing.T) {
 	if got := paths(t, valErr); !slices.Equal(got, want) {
 		t.Errorf("Validate paths = %q, want %q (%v)", got, want, valErr)
 	}
-	if !strings.Contains(loadErr.Error(), "(env APP_*)") {
+	if !strings.Contains(loadErr.Error(), "(env APP_LOG_FORMAT)") {
 		t.Errorf("Load error without env mark: %v", loadErr)
 	}
 }
